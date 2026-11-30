@@ -31,6 +31,31 @@ function incluir(nomeArquivo) {
 }
 
 /**
+ * Versão do painel que o navegador baixa da CDN. Lida de publicado/versao.txt no GitHub
+ * (5 min em cache), então cada correção do painel chega sozinha, sem recopiar o Painel.
+ * Se o GitHub não responder, usa a última versão lida ou a gravada no próprio Painel.
+ */
+const URL_VERSAO_PAINEL_ = 'https://raw.githubusercontent.com/marciovargas-ai/mapa-seguranca-sinesp/main/publicado/versao.txt';
+function versaoPainel_(reserva) {
+  const cache = CacheService.getScriptCache();
+  const guardada = cache.get('VERSAO_PAINEL');
+  if (guardada) return guardada;
+  const props = PropertiesService.getScriptProperties();
+  try {
+    const r = UrlFetchApp.fetch(URL_VERSAO_PAINEL_ + '?t=' + Date.now(), { muteHttpExceptions: true });
+    const v = r.getResponseCode() === 200 ? r.getContentText().trim() : '';
+    if (/^[0-9a-f]{40}$/.test(v)) {
+      cache.put('VERSAO_PAINEL', v, 300);
+      if (props.getProperty('VERSAO_PAINEL') !== v) props.setProperty('VERSAO_PAINEL', v);
+      return v;
+    }
+  } catch (e) {}
+  const ultima = props.getProperty('VERSAO_PAINEL') || reserva;
+  cache.put('VERSAO_PAINEL', ultima, 60);
+  return ultima;
+}
+
+/**
  * Reserva do carregador do painel: quando a CDN do jsDelivr não responde, o
  * navegador pede aqui cada parte do aplicativo (arquivos Painel_App_N).
  */

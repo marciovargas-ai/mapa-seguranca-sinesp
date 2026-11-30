@@ -1,0 +1,22 @@
+name: Aquecer painel na CDN
+# Quando sai uma versão nova do painel, pede o painel.js às três CDNs do jsDelivr
+# para o primeiro usuário não esperar (nem cair na cópia de reserva do Apps Script)
+on:
+  push:
+    branches: [main]
+    paths: [publicado/versao.txt]
+  workflow_dispatch:
+jobs:
+  aquecer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar painel.js nas CDNs
+        run: |
+          SHA=$(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/publicado/versao.txt" | tr -d '[:space:]')
+          echo "Versão: $SHA"
+          for host in cdn.jsdelivr.net fastly.jsdelivr.net gcore.jsdelivr.net; do
+            for tentativa in 1 2 3; do
+              if curl -fsS -o /dev/null -w "$host %{http_code} %{time_total}s\n" --max-time 120 "https://$host/gh/${GITHUB_REPOSITORY}@$SHA/publicado/painel.js"; then break; fi
+              sleep 10
+            done
+          done

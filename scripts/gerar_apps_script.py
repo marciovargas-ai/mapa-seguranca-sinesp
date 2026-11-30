@@ -68,7 +68,8 @@ CARREGADOR_CDN = """<!-- Aplicativo Angular pela CDN (gerado por scripts/gerar_a
   <script>
   (function () {
     // Mesmo arquivo em três endereços da CDN; só se nenhum responder o navegador pede as partes ao Apps Script
-    var CAMINHO = '/gh/marciovargas-ai/mapa-seguranca-sinesp@{SHA}/publicado/painel.js';
+    // A versão vem do servidor (versaoPainel_ lê publicado/versao.txt no GitHub): o painel se atualiza sem recopiar este arquivo
+    var CAMINHO = '/gh/marciovargas-ai/mapa-seguranca-sinesp@<?!= versaoPainel_(\'{SHA}\') ?>/publicado/painel.js';
     var ENDERECOS = ['https://cdn.jsdelivr.net', 'https://fastly.jsdelivr.net', 'https://gcore.jsdelivr.net'];
     var PARTES = {N};
     var feito = false;
@@ -148,12 +149,16 @@ def main():
 """, '  ' + CARREGADOR_CDN.replace('{SHA}', sha).replace('{N}', str(len(partes))) + '\n')
         pagina = pagina.replace('  <!-- Aplicativo Angular (gerado por scripts/gerar_apps_script.py; não editar à mão) -->\n', '')
         # O navegador começa a baixar o aplicativo junto com o <head>, sem esperar o fim da página
-        pagina = pagina.replace('{PRELOAD}', '<link rel="preload" as="script" href="https://cdn.jsdelivr.net/gh/marciovargas-ai/mapa-seguranca-sinesp@' + sha + '/publicado/painel.js">\n  ')
+        pagina = pagina.replace('{PRELOAD}', '<link rel="preload" as="script" href="https://cdn.jsdelivr.net/gh/marciovargas-ai/mapa-seguranca-sinesp@<?!= versaoPainel_(\'' + sha + '\') ?>/publicado/painel.js">\n  ')
     else:
         includes = '\n  '.join(f"<?!= incluir('Painel_App_{i}'); ?>" for i in range(1, len(partes) + 1))
         pagina = MODELO.replace('{INCLUDES}', includes).replace('{PRELOAD}', '')
     with open(os.path.join(saida, 'Painel.html'), 'w', encoding='utf-8') as f:
         f.write(pagina)
+    if sha:
+        # Versão que o servidor entrega a todos (versaoPainel_ em 3_Ingestao_SSP_Matriz.gs)
+        with open(os.path.join(RAIZ, 'publicado', 'versao.txt'), 'w', encoding='utf-8') as f:
+            f.write(sha + '\n')
     print(f'{len(partes)} partes do aplicativo em {saida}')
 
 
