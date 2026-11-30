@@ -166,3 +166,46 @@ export function pareceEndereco(texto: string): boolean {
   return /^(r|rua|av|avenida|al|alameda|tv|travessa|rod|rodovia|estr|estrada|pca|praca|largo|lgo|beco|via|viela|servidao|quadra|qd|setor|condominio|cond)\b/.test(t)
     || (/\d/.test(t) && /[a-z]{3}/.test(t)) || t.includes(',');
 }
+
+/** Link curto do Google Maps, que só o servidor consegue abrir (redireciona para o link completo). */
+export function ehLinkCurtoMapa(texto: string): boolean {
+  return /^\s*(https?:\/\/)?(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)\/\S+\s*$/i.test(String(texto || ''));
+}
+
+/** Link do Google Maps (curto ou completo) em qualquer formato. */
+export function ehLinkMapa(texto: string): boolean {
+  const t = String(texto || '').trim();
+  return ehLinkCurtoMapa(t) || /^(https?:\/\/)?((www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*$/i.test(t);
+}
+
+/** Endereço escrito dentro de um link do Google Maps (/place/Rua+X,+10/ ou ?q=Rua+X), quando o link não traz coordenada. */
+export function enderecoDoLink(url: string): string {
+  const dec = (x: string) => { try { return decodeURIComponent(x.replace(/\+/g, ' ')).trim(); } catch { return x.replace(/\+/g, ' ').trim(); } };
+  const m = url.match(/\/maps\/(?:place|search|dir\/[^/]*)\/([^/@?]+)/i) || url.match(/[?&](?:q|query|daddr|destination)=([^&]+)/i);
+  const t = m ? dec(m[1]) : '';
+  return /[a-zà-ú]{3}/i.test(t) ? t : '';
+}
+
+/** CEP escrito dentro de um endereço ("..., Gravataí - RS, 94100-000"). */
+export function cepNoTexto(texto: string): string {
+  const m = String(texto || '').match(/(?:^|\D)(\d{5})-?(\d{3})(?:\D|$)/);
+  return m ? m[1] + m[2] : '';
+}
+
+/**
+ * Versões mais curtas de um endereço copiado do Google Maps, de onde o OpenStreetMap costuma achar algo:
+ * sem CEP, sem "Brasil", e tirando o começo (rodovia, km, número) até sobrar bairro, cidade e UF.
+ * "RS-118, km 15 - n-8170 - Neópolis, Gravataí - RS, 94100-000" → "km 15 - n-8170 - Neópolis, Gravataí, RS", ..., "Neópolis, Gravataí, RS".
+ */
+export function variantesEndereco(texto: string): string[] {
+  let t = String(texto || '').replace(/\b\d{5}-?\d{3}\b/g, ' ').replace(/,?\s*brasil\s*$/i, '');
+  t = t.replace(/\s+-\s+([A-Z]{2})\b/g, ', $1');                       // "Gravataí - RS" → "Gravataí, RS"
+  const partes = t.split(/\s+-\s+|,/).map((x) => x.trim()).filter((x) => x && !/^\W*$/.test(x));
+  const saida: string[] = [];
+  for (let i = 1; i < partes.length - 1; i++) {
+    const resto = partes.slice(i);
+    if (resto.length < 3) break;  // precisa de bairro, cidade e UF: só a cidade não é aproximação útil
+    saida.push(resto.join(', '));
+  }
+  return [...new Set(saida)];
+}

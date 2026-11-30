@@ -1,4 +1,4 @@
-import { lerCoordenada } from './core/cep';
+import { ehLinkMapa, lerCoordenada } from './core/cep';
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { MatBadgeModule } from '@angular/material/badge';
@@ -540,6 +540,7 @@ export class App {
     if (s.tipo === 'CEP') this.store.buscarCep(s.cep!);
     else if (s.tipo === 'COORD') this.store.buscarCoordenada(s.lat!, s.lng!);
     else if (s.tipo === 'END') this.store.buscarEndereco(s.texto!);
+    else if (s.tipo === 'LINK') this.store.buscarLink(s.texto!);
     else if (s.tipo === 'UF') this.store.abrirLocal(s.uf!, 'ESTADO_INTEIRO');
     else this.store.abrirLocal(s.uf!, s.nome!);
   }
@@ -549,6 +550,12 @@ export class App {
     if (coord) {
       this.textoBusca.set(''); this.busca().nativeElement.value = ''; this.busca().nativeElement.blur();
       this.store.buscarCoordenada(coord.lat, coord.lng);
+      return;
+    }
+    if (ehLinkMapa(this.textoBusca())) {
+      const url = this.textoBusca().trim();
+      this.textoBusca.set(''); this.busca().nativeElement.value = ''; this.busca().nativeElement.blur();
+      this.store.buscarLink(url);
       return;
     }
     const digitos = this.textoBusca().replace(/\D/g, '');

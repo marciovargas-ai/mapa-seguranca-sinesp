@@ -56,6 +56,78 @@ function versaoPainel_(reserva) {
 }
 
 /**
+ * Busca de endereço do painel (serve para todo o Brasil).
+ * resolverLinkMapa: link curto do Google Maps (maps.app.goo.gl, goo.gl/maps, g.co/kgs) não abre no
+ *   navegador por causa do redirecionamento; aqui o servidor segue os redirecionamentos e devolve o link
+ *   completo, de onde o painel tira a coordenada ou o endereço.
+ * geocodificarEndereco: endereço escrito do jeito que a pessoa copiou (com rodovia e km, CEP, bairro)
+ *   pelo geocodificador do Google, quando o OpenStreetMap não acha. Guarda 6 h em cache.
+ */
+function resolverLinkMapa(url) {
+  let atual = String(url || '').trim();
+  if (!/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs|maps\.google\.[a-z.]+|www\.google\.[a-z.]+\/maps|google\.[a-z.]+\/maps)/i.test(atual)) {
+    return { ok: false, erro: 'Link não reconhecido' };
+  }
+  for (let i = 0; i < 6; i++) {
+    let r;
+    try {
+      r = UrlFetchApp.fetch(atual, { followRedirects: false, muteHttpExceptions: true, headers: { 'Accept-Language': 'pt-BR' } });
+    } catch (e) { break; }
+    const cod = r.getResponseCode();
+    const h = r.getAllHeaders();
+    const destino = h.Location || h.location;
+    if (cod >= 300 && cod < 400 && destino) {
+      atual = String(Array.isArray(destino) ? destino[0] : destino);
+      if (/[@!]3d?-?\d|[?&](q|ll|query|center)=-?\d/.test(atual)) break;
+      continue;
+    }
+    // Página final sem redirecionamento: algumas trazem a coordenada no próprio HTML
+    if (cod === 200 && !/@-?\d+\.\d+,-?\d+\.\d+/.test(atual)) {
+      const html = r.getContentText().slice(0, 300000);
+      const m = html.match(/@(-?\d{1,2}\.\d{4,}),(-?\d{1,3}\.\d{4,})/) || html.match(/\[null,null,(-?\d{1,2}\.\d{4,}),(-?\d{1,3}\.\d{4,})\]/);
+      if (m) atual += (atual.indexOf('?') >= 0 ? '&' : '?') + 'll=' + m[1] + ',' + m[2];
+    }
+    break;
+  }
+  return { ok: true, url: atual };
+}
+
+function geocodificarEndereco(texto) {
+  const t = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (t.length < 4) return null;
+  const cache = CacheService.getScriptCache();
+  const chave = 'GEOEND::' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, t));
+  const guardado = cache.get(chave);
+  if (guardado) return JSON.parse(guardado);
+  let res = null;
+  try {
+    const r = Maps.newGeocoder().setRegion('br').setLanguage('pt-BR').geocode(t);
+    const item = r && r.status === 'OK' && r.results && r.results[0];
+    if (item) {
+      const comp = {};
+      (item.address_components || []).forEach(function (c) { (c.types || []).forEach(function (tp) { if (!comp[tp]) comp[tp] = c; }); });
+      const nome = function (tp, curto) { return comp[tp] ? (curto ? comp[tp].short_name : comp[tp].long_name) : ''; };
+      const pais = nome('country', true);
+      const loc = item.geometry && item.geometry.location;
+      if (pais === 'BR' && loc) {
+        const tipo = (item.geometry.location_type || '');
+        res = {
+          lat: loc.lat, lng: loc.lng,
+          rua: [nome('route'), nome('street_number')].filter(String).join(', '),
+          bairro: nome('sublocality_level_1') || nome('sublocality') || nome('neighborhood'),
+          cidade: nome('administrative_area_level_2') || nome('locality'),
+          uf: nome('administrative_area_level_1', true),
+          exato: tipo === 'ROOFTOP' || tipo === 'RANGE_INTERPOLATED' || (item.types || []).indexOf('route') >= 0,
+          formatado: item.formatted_address || ''
+        };
+      }
+    }
+  } catch (e) { res = null; }
+  cache.put(chave, JSON.stringify(res), res ? 21600 : 600);
+  return res;
+}
+
+/**
  * Reserva do carregador do painel: quando a CDN do jsDelivr não responde, o
  * navegador pede aqui cada parte do aplicativo (arquivos Painel_App_N).
  */

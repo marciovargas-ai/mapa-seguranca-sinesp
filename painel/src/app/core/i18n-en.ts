@@ -1771,4 +1771,12 @@ export const EN: Record<string, string> = {
   "Permita a localização na janela que abriu.": "Allow location in the window that opened.",
   "Mapa para marcar o local da ocorrência": "Map to mark the incident location",
   "Permita a localização na janela que abriu. O ponto volta para cá sozinho.": "Allow location in the window that opened. The point comes back here on its own.",
+  "Abrir link do Google Maps": "Open Google Maps link",
+  "Abrindo o link do Google Maps…": "Opening the Google Maps link…",
+  "Não foi possível ler o local deste link. Copie a coordenada ou o endereço no Google Maps.": "Could not read the location in this link. Copy the coordinates or the address from Google Maps.",
+  "Não foi possível abrir o link. Copie a coordenada ou o endereço no Google Maps.": "Could not open the link. Copy the coordinates or the address from Google Maps.",
+  "OpenStreetMap (aproximado)": "OpenStreetMap (approximate)",
+  "Local aproximado marcado no mapa": "Approximate location marked on the map",
+  "Endereço marcado no mapa": "Address marked on the map",
+  "Coordenada marcada no mapa": "Coordinates marked on the map",
 };

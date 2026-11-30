@@ -5,7 +5,7 @@ import { carregarOficial, catsOficiais, OficialArea, oficialPorBairro } from './
 import { carregarFogoCruzado, carregarIsp, carregarReferencia, carregarSim, carregarRoubos, FogoCruzado, IspMunicipio, ReferenciaNacional, Tiroteio } from './areas';
 import { Bairro, carregarBairros, resumirBairros, relatosPorBairro as resumirRelatosBairro } from './bairros';
 import { CacheDisco } from './cache-disco';
-import { enderecoDaCoordenada, localizarCep, PontoCep, pontoNoBairro, buscarEnderecoTexto } from './cep';
+import { enderecoDaCoordenada, localizarCep, PontoCep, pontoNoBairro, buscarEnderecoTexto, cepNoTexto, enderecoDoLink, lerCoordenada, variantesEndereco } from './cep';
 import { compilar } from './compilado';
 import { CFG, ESTADOS } from './dados';
 import { gerarInsights } from './insights';
@@ -530,23 +530,63 @@ export class PainelStore {
       const mun = (e && ESTADOS[e.uf] && e.cidade ? buscarMunicipio(e.uf, e.cidade) : null) || municipioMaisProximo(lat, lng);
       if (!mun) { this.definirStatus('error', 'Coordenada fora do Brasil', 'erro'); return; }
       if (this.uf() !== mun.uf || normalizar(this.cidade()) !== normalizar(mun.nome) || this.escopo() !== 'CIDADE') this.abrirLocal(mun.uf, mun.nome);
+      else this.definirStatus('location_on', 'Coordenada marcada no mapa', 'ok');
       this.pontoCep.set({ tipo: 'coord', cep: '', logradouro: e?.rua || '', bairro: e?.bairro || '', cidade: mun.nome, uf: mun.uf, ibge: String(mun.ibge),
         lat, lng, precisao: 'endereco', fonte: 'Coordenada informada', em: Date.now() });
     });
   }
 
-  /** Endereço digitado na busca: localiza no OpenStreetMap (primeiro na cidade aberta) e marca o pino. */
+  /**
+   * Endereço digitado ou colado na busca. Tenta, nesta ordem, até achar:
+   * 1) OpenStreetMap com o texto inteiro (primeiro na cidade aberta);
+   * 2) geocodificador do Google pelo servidor (entende rodovia com km, "n-8170", bairro e CEP juntos);
+   * 3) o CEP escrito no endereço (ViaCEP);
+   * 4) OpenStreetMap com versões mais curtas (bairro, cidade e UF), marcando como aproximado.
+   */
   buscarEndereco(texto: string): void {
     this.definirStatus('search', 'Localizando o endereço…');
     const naCidade = this.escopo() === 'CIDADE' ? this.cidade() : '';
-    buscarEnderecoTexto(texto, naCidade, this.uf()).then((e) => {
-      const mun = e ? ((ESTADOS[e.uf] && e.cidade ? buscarMunicipio(e.uf, e.cidade) : null) || municipioMaisProximo(e.lat, e.lng)) : null;
-      if (!e || !mun) { this.definirStatus('error', 'Endereço não encontrado. Tente com número e cidade, ou use o CEP.', 'erro'); return; }
+    const marcar = (e: { lat: number; lng: number; rua: string; bairro: string; cidade: string; uf: string; exato: boolean }, fonte: string, aproximado = false): boolean => {
+      const mun = (ESTADOS[e.uf] && e.cidade ? buscarMunicipio(e.uf, e.cidade) : null) || municipioMaisProximo(e.lat, e.lng);
+      if (!mun) return false;
       this.pontoCep.set(null);
       if (this.uf() !== mun.uf || normalizar(this.cidade()) !== normalizar(mun.nome) || this.escopo() !== 'CIDADE') this.abrirLocal(mun.uf, mun.nome);
-      this.pontoCep.set({ tipo: 'end', cep: '', logradouro: e.rua || texto, bairro: e.bairro, cidade: mun.nome, uf: mun.uf, ibge: String(mun.ibge),
-        lat: e.lat, lng: e.lng, precisao: e.exato ? 'endereco' : 'bairro', fonte: 'OpenStreetMap', em: Date.now() });
-    }).catch(() => this.definirStatus('error', 'Não foi possível localizar o endereço', 'erro'));
+      else this.definirStatus('location_on', aproximado ? 'Local aproximado marcado no mapa' : 'Endereço marcado no mapa', 'ok');
+      this.pontoCep.set({ tipo: 'end', cep: '', logradouro: aproximado ? texto : (e.rua || texto), bairro: e.bairro, cidade: mun.nome, uf: mun.uf, ibge: String(mun.ibge),
+        lat: e.lat, lng: e.lng, precisao: e.exato && !aproximado ? 'endereco' : 'bairro', fonte, em: Date.now() });
+      return true;
+    };
+    (async () => {
+      const osm = await buscarEnderecoTexto(texto, naCidade, this.uf());
+      if (osm && marcar(osm, 'OpenStreetMap')) return;
+      const google = await Servidor.geocodificar(texto).catch(() => null);
+      if (google && marcar(google, 'Google Maps')) return;
+      const cep = cepNoTexto(texto);
+      if (cep) { this.buscarCep(cep); return; }
+      for (const v of variantesEndereco(texto)) {
+        const e = await buscarEnderecoTexto(v);
+        if (e && marcar(e, 'OpenStreetMap (aproximado)', true)) return;
+      }
+      this.definirStatus('error', 'Endereço não encontrado. Tente com número e cidade, ou use o CEP.', 'erro');
+    })().catch(() => this.definirStatus('error', 'Não foi possível localizar o endereço', 'erro'));
+  }
+
+  /** Link do Google Maps colado na busca: o servidor abre o link curto e o ponto vem da coordenada ou do endereço dentro dele. */
+  buscarLink(url: string): void {
+    this.definirStatus('search', 'Abrindo o link do Google Maps…');
+    const usar = (completo: string): boolean => {
+      const c = lerCoordenada(completo);
+      if (c) { this.buscarCoordenada(c.lat, c.lng); return true; }
+      const end = enderecoDoLink(completo);
+      if (end) { this.buscarEndereco(end); return true; }
+      return false;
+    };
+    if (usar(url)) return;
+    const link = /^https?:\/\//i.test(url) ? url : 'https://' + url;
+    Servidor.resolverLinkMapa(link).then((r) => {
+      if (r?.ok && r.url && usar(r.url)) return;
+      this.definirStatus('error', 'Não foi possível ler o local deste link. Copie a coordenada ou o endereço no Google Maps.', 'erro');
+    }).catch(() => this.definirStatus('error', 'Não foi possível abrir o link. Copie a coordenada ou o endereço no Google Maps.', 'erro'));
   }
 
   /** Abre um pino salvo nos favoritos: a cidade dele e o pino com o nome dado pela pessoa. */
