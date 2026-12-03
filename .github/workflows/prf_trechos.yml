@@ -17,7 +17,4 @@ jobs:
       - run: python -u scripts/prf_trechos.py
       - name: Publicar
         run: |
-          git config user.name "robo-sinesp"
-          git config user.email "robo-sinesp@users.noreply.github.com"
-          git add dados/prf_trechos.json
-          git diff --cached --quiet || (git commit -m "Trechos críticos PRF: $(date -u +%Y-%m-%d)" && git pull --rebase && git push)
+          bash scripts/publicar.sh "Trechos críticos PRF: $(date -u +%Y-%m-%d)" dados/prf_trechos.json
