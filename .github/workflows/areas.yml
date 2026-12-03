@@ -40,7 +40,4 @@ jobs:
         continue-on-error: true
       - name: Publicar
         run: |
-          git config user.name "robo-sinesp"
-          git config user.email "robo-sinesp@users.noreply.github.com"
-          git add dados
-          git diff --cached --quiet || (git commit -m "Bases por área: atualização $(date -u +%Y-%m-%d)" && git push)
+          bash scripts/publicar.sh "Bases por área: atualização $(date -u +%Y-%m-%d)" dados
