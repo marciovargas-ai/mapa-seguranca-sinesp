@@ -13,6 +13,7 @@ import { cadaN, fmt, fmt1, normalizar, pct, variacao } from '../core/util';
 import { DeltaComponent, GraficoComponent } from './comuns';
 import { InsightsComponent } from './insights';
 import { FACCOES } from '../core/faccoes';
+import { COR_TIPO_BR, NOME_TIPO_BR, nomeTrecho, resumirCrimesBr, Trecho } from '../core/rodovias';
 
 const CORES_ANOS = ['#9aa7bb', '#5b7bb0', '#ee4d2d'];
 
@@ -250,6 +251,48 @@ const CORES_ANOS = ['#9aa7bb', '#5b7bb0', '#ee4d2d'];
       </section>
     }
 
+    @if (brs(); as b) {
+      <section class="cartao brs">
+        <div class="titulo-bloco">
+          <h3 matTooltip="Notícias de violência nas rodovias federais (assalto, roubo de carga, homicídio, tiros, sequestro), buscadas BR por BR todos os dias e postas no km citado ou no trecho da BR que passa pelo município. A PRF publica em dados abertos só acidentes e multas, não crimes por rodovia.">
+            <mat-icon>remove_road</mat-icon> Violência nas rodovias federais (BRs) <mat-icon class="info">info</mat-icon></h3>
+          <span class="nota">{{ b.periodo }}</span>
+        </div>
+        @if (!b.carregado) {
+          <p class="nota">Carregando as notícias das BRs…</p>
+        } @else {
+          <div class="fc">
+            <div><b class="perigo">{{ fmt(b.r.total) }}</b><span>notícias de violência nas BRs {{ b.onde }}</span></div>
+            <div><b>{{ fmt(b.graves) }}</b><span>com homicídio, latrocínio ou tiros</span></div>
+            <div><b>{{ fmt(b.carga) }}</b><span>roubos de carga noticiados</span></div>
+            @if (b.sinesp; as sx) {
+              <div><b>{{ fmt(sx.valor) }}</b><span>roubos de carga no estado, em todo lugar (Sinesp, {{ sx.rotulo }})@if (sx.delta !== null) { · {{ sx.delta > 0 ? '+' : '' }}{{ sx.delta }}% }</span></div>
+            }
+          </div>
+          @if (b.r.porTipo.length) {
+            <ul class="rel-tipos">
+              @for (t of b.r.porTipo; track t[0]) {
+                <li><span>{{ nomeTipoBr[t[0]] }}</span><span class="barra"><span [style.width.%]="(t[1] / b.r.porTipo[0][1]) * 100" [style.background]="corTipoBr[t[0]]"></span></span><b>{{ fmt(t[1]) }}</b></li>
+              }
+            </ul>
+          }
+          @if (b.r.porBr.length) {
+            <div class="nota">BRs com mais notícias: {{ b.topBrs }}</div>
+          }
+          @if (b.r.trechos.length) {
+            <div class="nota">Trechos com mais casos (toque para ver no mapa):</div>
+            <div class="trechos-br">
+              @for (t of b.r.trechos.slice(0, 6); track $index) {
+                <button mat-stroked-button type="button" (click)="verTrecho(t)">{{ nomeTrechoBr(t) }} · {{ t.total }}</button>
+              }
+            </div>
+          }
+          @if (b.r.acoesPrf) { <div class="nota">Também {{ fmt(b.r.acoesPrf) }} {{ b.r.acoesPrf === 1 ? 'ação policial' : 'ações policiais' }} nas BRs (tráfico, apreensões, veículos roubados recuperados), fora da conta de violência.</div> }
+          <div class="nota">{{ b.aviso }}</div>
+        }
+      </section>
+    }
+
     <section class="cartao">
       <div class="titulo-bloco"><h3><mat-icon>auto_awesome</mat-icon> Insights</h3><span class="nota">oficiais primeiro</span></div>
       <app-insights [itens]="store.insights()" />
@@ -266,6 +309,9 @@ const CORES_ANOS = ['#9aa7bb', '#5b7bb0', '#ee4d2d'];
   `,
   styles: `
     :host { display: grid; gap: 12px; }
+    .trechos-br { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+    .trechos-br button { font-size: 12px; }
+    .brs .rel-tipos li { grid-template-columns: minmax(120px, 170px) 1fr auto; }
     .rel-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 6px 0 10px; }
     .rel-nums div { display: grid; gap: 2px; }
     .rel-nums b { font-size: 26px; line-height: 1.1; color: var(--shopee-laranja, #EE4D2D); }
@@ -429,6 +475,40 @@ export class PanoramaComponent {
   });
 
   /** Tráfico e facções: notícias (todas as cidades), Sinesp por estado, ISP-RJ e Instituto Fogo Cruzado, respeitando os filtros. */
+  protected readonly nomeTipoBr = NOME_TIPO_BR;
+  protected readonly corTipoBr = COR_TIPO_BR;
+  protected readonly nomeTrechoBr = nomeTrecho;
+  protected verTrecho(t: Trecho): void {
+    if (!this.store.camadas().brs) this.store.alternarCamada('brs');
+    this.store.focar(t.lat, t.lng, t.kmIni >= 0 ? 12 : 11);
+  }
+  /** Cartão "Violência nas rodovias federais": notícias por BR (robô crimes_brs.js) + roubo de carga do Sinesp (estado). */
+  protected readonly brs = computed(() => {
+    const dias = this.store.periodoDias();
+    const d = this.store.crimesBr();
+    const carregado = !!d && d.uf === this.store.uf();
+    const r = resumirCrimesBr(this.store.crimesBrRecorte());
+    const ehEstado = this.store.escopo() === 'ESTADO';
+    const pan = this.store.panorama();
+    const ofUf = pan?.uf === this.store.uf() ? aplicarPeriodo(pan.oficial || null, mesesDoPeriodo(dias)) : null;
+    const ev = ofUf?.eventos.find((e) => /^roubo de carga/i.test(e.nome));
+    const val = ev ? (ev.sel ?? ev.porAno[2]) : null;
+    const ant = ev ? (ev.selAnterior ?? ev.parcialAnterior) : null;
+    // Na cidade sem nenhuma notícia de BR, o cartão some (a cidade pode nem ter BR)
+    if (carregado && !ehEstado && !r.total && !r.acoesPrf) return null;
+    return {
+      carregado, r,
+      periodo: dias >= 365 ? '12 meses' : dias >= 180 ? '6 meses' : dias + ' dias',
+      onde: ehEstado ? 'do estado' : 'no município',
+      graves: r.porTipo.filter(([t]) => t === 'HOMICIDIO' || t === 'TIROS').reduce((a, [, n]) => a + n, 0),
+      carga: r.porTipo.find(([t]) => t === 'CARGA')?.[1] || 0,
+      topBrs: r.porBr.slice(0, 6).map((b) => `BR-${b.br} (${b.total})`).join(', '),
+      sinesp: ev && val != null ? { valor: val, rotulo: ofUf?.rotuloSel || 'ano', delta: variacao(val, ant) } : null,
+      aviso: 'A PRF não publica crimes por rodovia em dados abertos (só acidentes e multas), então a base aqui é a imprensa: cada notícia conta uma vez, mesmo citada por vários jornais. ' +
+        'O roubo de carga do Sinesp é o dado oficial e vale para o estado inteiro, não só para as BRs. Notícias com km entram no ponto exato; sem km, no trecho da BR que passa pelo município.',
+    };
+  });
+
   protected readonly tf = computed(() => {
     const f = this.store.filtrados();
     const dias = this.store.periodoDias();

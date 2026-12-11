@@ -49,6 +49,25 @@ Object.entries(regua).forEach(([uf, brs]) => Object.entries(brs).forEach(([br, p
 }));
 const BRS = Object.keys(ufsDaBr).filter((br) => !process.env.BRS || process.env.BRS.split(',').includes(br))
   .sort((a, b) => Number(a) - Number(b));
+const br3 = (br) => String(br).padStart(3, '0');
+/**
+ * Nomes próprios de trechos de BR que a imprensa usa no lugar do número ("assalto na Dutra").
+ * ufs limita onde o nome vale (Washington Luiz é BR-040 no RJ, mas SP-310 em São Paulo).
+ */
+const APELIDOS = [
+  { chave: 'dutra', br: '116', ufs: ['SP', 'RJ'], busca: ['Via Dutra', 'Rodovia Presidente Dutra'], re: /\b(via dutra|rodovia presidente dutra|rodovia dutra|na dutra|da dutra)\b/ },
+  { chave: 'regis', br: '116', ufs: ['SP', 'PR'], busca: ['Régis Bittencourt'], re: /\bregis bittencourt\b/ },
+  { chave: 'fernao-dias', br: '381', ufs: ['SP', 'MG'], busca: ['Fernão Dias'], re: /\bfernao dias\b/ },
+  { chave: 'rio-santos', br: '101', ufs: ['RJ', 'SP'], busca: ['Rio-Santos'], re: /\brio santos\b/ },
+  { chave: 'rio-teresopolis', br: '116', ufs: ['RJ'], busca: ['Rio-Teresópolis'], re: /\brio teresopolis\b/ },
+  { chave: 'washington-luiz', br: '40', ufs: ['RJ'], busca: ['Rodovia Washington Luiz', 'Rio-Petrópolis'], re: /\b(rodovia washington lui[sz]|rio petropolis)\b/ },
+  { chave: 'arco-metropolitano', br: '493', ufs: ['RJ'], busca: ['Arco Metropolitano'], re: /\barco metropolitano\b/ },
+  { chave: 'ponte-rio-niteroi', br: '101', ufs: ['RJ'], busca: ['Ponte Rio-Niterói'], re: /\bponte rio niteroi\b/ },
+  { chave: 'transamazonica', br: '230', ufs: null, busca: ['Transamazônica'], re: /\btransamazonica\b/ },
+].filter((a) => ufsDaBr[a.br] && (!process.env.BRS || process.env.BRS.split(',').includes(a.br)));
+/** Alvos de busca: cada BR pelo número e cada apelido. */
+const ALVOS = BRS.map((br) => ({ chave: br, br, ufs: ufsDaBr[br], busca: [`BR-${br3(br)}`, `BR ${br3(br)}`], re: new RegExp(`\\bbr\\s?0*${br}\\b`) }))
+  .concat(APELIDOS.map((a) => ({ ...a, ufs: (a.ufs || ufsDaBr[a.br]).filter((u) => ufsDaBr[a.br].includes(u)) })));
 
 function distKm(a, b, c, d) {
   const r = Math.PI / 180, x = (d - b) * r * Math.cos(((a + c) / 2) * r), y = (c - a) * r;
@@ -105,7 +124,9 @@ function municipiosCitados(texto) {
 
 // ---------- Tipos ----------
 const RE_ACIDENTE = /\b(acidente|colisao|colide|capot|tomb|atropel|engavet|batida|bateu|saiu da pista|aquaplana)/;
-const RE_VIOLENTO_EXPLICITO = /\b(assalt|roubad|roubo|rendid|refem|refens|sequestr|tiro|baleado|executad|latrocinio|homicidio)/;
+const RE_VIOLENTO_EXPLICITO = /\b(assalt|roubad|roubo|rendid|refem|refens|sequestr|tiro|baleado|executad|esfaque|facada|latrocinio|saque|saquead)/;
+const RE_PRISAO_DE_PROCURADO = /\b(procurad[oa]s?|foragid[oa]s?|mandado de prisao|mandados de prisao|recapturad)/;
+const RE_DROGA_ARMA = /\b(droga|drogas|maconha|cocaina|crack|skunk|haxixe|entorpecente|trafico|traficante|arma|armas|fuzil|fuzis|municao|municoes|contrabando|cigarros|descaminho|pasta base)/;
 const RE_RECUPERACAO = /\b(recuper|localiz|encontrad|apreend|flagra)/;
 const RE_VEICULO_ROUBADO = /\b(veiculo|carro|caminhonete|caminhao|carreta|moto|motocicleta|onibus|carga)s? (roubad|furtad|clonad|adulterad)/;
 const RE_SEQUESTRO = /\b(sequestr|refem|refens|feito de refem|carcere privado)/;
@@ -117,13 +138,16 @@ function tipoDaNoticia(textoNorm, categoria) {
   if (categoria === 'BLOQUEIO') return null;
   // "PRF recupera carro roubado na BR": o roubo foi em outro lugar; é ação da polícia, não violência na BR
   if (RE_RECUPERACAO.test(textoNorm) && RE_VEICULO_ROUBADO.test(textoNorm) && !RE_ASSALTO_NA_HORA.test(textoNorm)) return 'RECUPERACAO';
+  // "PRF prende procurado por extorsão": captura de foragido, o crime foi em outro lugar
+  if (RE_PRISAO_DE_PROCURADO.test(textoNorm) && !RE_ASSALTO_NA_HORA.test(textoNorm) && !/\b(tiro|baleado|troca de tiros)/.test(textoNorm)) return 'PRISAO';
   if (categoria === 'CVLI') return 'HOMICIDIO';
   // Roubo de carga quase sempre rende o motorista ("sequestro de motorista"): conta como roubo de carga
   if (categoria === 'CARGA' || (RE_CARGA.test(textoNorm) && RE_ROUBO.test(textoNorm) && categoria !== 'CONFRONTO')) return 'CARGA';
   if (RE_SEQUESTRO.test(textoNorm)) return 'SEQUESTRO';
   if (categoria === 'CONFRONTO') return 'TIROS';
   if (categoria === 'PATRIMONIO') return 'ROUBO';
-  if (categoria === 'TRAFICO') return 'TRAFICO';
+  // Operação contra fraude, licitação etc. não entra; só drogas, armas e contrabando
+  if (categoria === 'TRAFICO') return RE_DROGA_ARMA.test(textoNorm) ? 'TRAFICO' : RE_SEQUESTRO.test(textoNorm) ? 'SEQUESTRO' : null;
   return null;
 }
 
@@ -153,10 +177,10 @@ Object.values(porUf).forEach((l) => l.forEach((o) => { vistos.add(o.link); visto
 const dia = (t) => new Date(t).toISOString().slice(0, 10);
 const TERMOS_VIOLENCIA = '(assalto OR assaltado OR assaltantes OR roubo OR "roubo de carga" OR latrocínio OR homicídio OR "morto a tiros" OR baleado OR tiroteio OR sequestro OR arrastão OR emboscada OR refém)';
 const TERMOS_PRF = '(PRF OR "Polícia Rodoviária Federal") (preso OR presos OR "carga roubada" OR "veículo roubado" OR "carro roubado" OR tráfico OR droga OR foragido OR armas OR fuzil)';
-function buscasDaBr(br) {
-  const nome = `("BR-${br}" OR "BR ${br}")`;
+function buscasDoAlvo(alvo) {
+  const nome = '(' + alvo.busca.map((b) => `"${b}"`).join(' OR ') + ')';
   const lista = [];
-  if (!indice.historico[br]) {
+  if (!indice.historico[alvo.chave]) {
     const agora = Date.now();
     for (let m = 0; m < 12; m++) {
       const fim = agora - m * 30.4 * 86400000, ini = agora - (m + 1) * 30.4 * 86400000;
@@ -183,7 +207,8 @@ function itensRss(xml) {
 const est = { itens: 0, semBr: 0, naoCrime: 0, acidente: 0, semUf: 0, aceitas: 0, juntadas: 0, porPrecisao: {} };
 
 /** Lê uma notícia e devolve o registro já com estado, município e ponto (ou null). */
-function lerItem(item, br) {
+function lerItem(item, alvo) {
+  const br = alvo.br;
   const link = item.getChildText('link') || '';
   if (!link || vistos.has(link)) return null;
   const data = new Date(item.getChildText('pubDate') || '');
@@ -197,18 +222,20 @@ function lerItem(item, br) {
   if (!titulo) return null;
   const tituloNorm = normalizar(titulo);
   if (vistos.has(hash(tituloNorm))) return null;
-  vistos.add(link); vistos.add(hash(tituloNorm));
   est.itens++;
   // O resumo do Google Notícias repete a manchete e traz o nome do jornal: tira o jornal (não é lugar)
   const resumo = limparHtml(item.getChildText('description') || '').split(veiculo).join(' ');
   const texto = `${titulo}. ${resumo}`;
   const norm = normalizar(texto);
   // A BR precisa estar no texto (o Google às vezes devolve só a palavra solta)
-  const reBr = new RegExp(`\\bbr\\s?0*${br}\\b`);
+  const reBr = alvo.re;
   if (!reBr.test(norm)) { est.semBr++; return null; }
+  // Só marca como vista depois de achar a rodovia: a mesma notícia pode vir na busca de outro nome ("Dutra")
+  vistos.add(link); vistos.add(hash(tituloNorm));
   const cls = classificar(texto);
   if (!cls.valido) { est.naoCrime++; return null; }
-  if (RE_ACIDENTE.test(norm) && !RE_VIOLENTO_EXPLICITO.test(norm) && !['CVLI', 'CONFRONTO', 'CARGA'].includes(cls.categoria)) { est.acidente++; return null; }
+  // Acidente de trânsito (até "homicídio" por atropelamento) fica na camada de acidentes da PRF, salvo se houve assalto ou tiro
+  if (RE_ACIDENTE.test(norm) && !RE_VIOLENTO_EXPLICITO.test(norm)) { est.acidente++; return null; }
   const tipo = tipoDaNoticia(norm, cls.categoria);
   if (!tipo) { est.naoCrime++; return null; }
 
@@ -219,12 +246,12 @@ function lerItem(item, br) {
   while ((m = reKm.exec(norm))) { if (km === null || m.index > posBr) { km = Number(m[1]); if (m.index > posBr) break; } }
 
   // Estado e município
-  const ufsTexto = Object.keys(ufsCitadas(texto, norm)).filter((u) => ufsDaBr[br].includes(u));
-  const ufsJornal = ufsDaBr[br].filter((u) => ehImprensaLocal(urlFonte, u));
+  const ufsTexto = Object.keys(ufsCitadas(texto, norm)).filter((u) => alvo.ufs.includes(u));
+  const ufsJornal = alvo.ufs.filter((u) => ehImprensaLocal(urlFonte, u));
   const candidatos = [];
   for (const c of municipiosCitados(texto)) {
     for (const mun of c.lista) {
-      if (!ufsDaBr[br].includes(mun.uf)) continue;
+      if (!alvo.ufs.includes(mun.uf)) continue;
       const p = pontoMaisPerto(mun.uf, br, mun.lat, mun.lng);
       if (!p || p[3] > RAIO_CIDADE_KM) continue;
       candidatos.push({ mun, p, palavras: c.nome.split(' ').length, pista: (ufsTexto.includes(mun.uf) ? 2 : 0) + (ufsJornal.includes(mun.uf) ? 1 : 0) });
@@ -238,7 +265,7 @@ function lerItem(item, br) {
     if (pk && distKm(pk[1], pk[2], mun.lat, mun.lng) <= 80) { ponto = pk; precisao = 'KM'; }
     else { ponto = candidatos[0].p; precisao = 'CIDADE'; }
   } else {
-    const ufs = ufsTexto.length ? ufsTexto : ufsJornal.length ? ufsJornal : ufsDaBr[br].length === 1 ? ufsDaBr[br] : [];
+    const ufs = ufsTexto.length ? ufsTexto : ufsJornal.length ? ufsJornal : alvo.ufs.length === 1 ? alvo.ufs : [];
     if (ufs.length !== 1) { est.semUf++; return null; }
     uf = ufs[0];
     const pk = km !== null ? pontoDoKm(uf, br, km) : null;
@@ -280,11 +307,11 @@ function juntar(uf, r) {
 // ---------- Rodada ----------
 const inicio = Date.now();
 let feitas = 0, parada = '';
-console.log(`${BRS.length} BRs; ${BRS.filter((b) => !indice.historico[b]).length} sem histórico de 12 meses`);
-for (const br of BRS) {
+console.log(`${BRS.length} BRs e ${APELIDOS.length} nomes de trecho; ${ALVOS.filter((a) => !indice.historico[a.chave]).length} sem histórico de 12 meses`);
+for (const alvo of ALVOS) {
   if (Date.now() - inicio > MINUTOS * 60000) { parada = 'tempo'; break; }
   if (falhasSeguidasGoogle() >= 40) { parada = 'google'; console.log('O Google Notícias parou de responder (limite de acesso). Rodada encerrada.'); break; }
-  const pedidos = buscasDaBr(br);
+  const pedidos = buscasDoAlvo(alvo);
   const antes = { falhas: estat.googleFalhas, aceitas: est.aceitas };
   const respostas = UrlFetchApp.fetchAll(pedidos);
   let itens = 0;
@@ -292,15 +319,15 @@ for (const br of BRS) {
     if (r.getResponseCode() !== 200) return;
     for (const it of itensRss(r.getContentText())) {
       itens++;
-      const x = lerItem(it, br);
+      const x = lerItem(it, alvo);
       if (x) juntar(x.uf, x.reg);
     }
   });
   const falhas = estat.googleFalhas - antes.falhas;
   // Histórico só conta como feito se a maior parte das buscas respondeu
-  if (!indice.historico[br] && falhas <= pedidos.length * 0.2) indice.historico[br] = Date.now();
+  if (!indice.historico[alvo.chave] && falhas <= pedidos.length * 0.2) indice.historico[alvo.chave] = Date.now();
   feitas++;
-  console.log(`  BR-${br} (${ufsDaBr[br].join(',')}): ${pedidos.length} buscas, ${falhas} falhas, ${itens} itens, +${est.aceitas - antes.aceitas} notícias`);
+  console.log(`  ${alvo.busca[0]} (${alvo.ufs.join(',')}): ${pedidos.length} buscas, ${falhas} falhas, ${itens} itens, +${est.aceitas - antes.aceitas} notícias`);
 }
 
 // ---------- Gravação ----------
@@ -311,7 +338,7 @@ UFS.forEach((uf) => {
   const dado = {
     v: 1, uf, atualizado: agoraIso, dias: DIAS,
     fonte: 'Notícias (Google Notícias e imprensa local), BR por BR; local pelo km citado ou pelo município, na régua de km da PRF',
-    tipos: { HOMICIDIO: 'Homicídio ou latrocínio', TIROS: 'Tiros e confrontos', CARGA: 'Roubo de carga', ROUBO: 'Assalto e roubo', SEQUESTRO: 'Sequestro ou reféns', TRAFICO: 'Tráfico e apreensões (PRF)', RECUPERACAO: 'Veículo ou carga roubada recuperada' },
+    tipos: { HOMICIDIO: 'Homicídio ou latrocínio', TIROS: 'Tiros e confrontos', CARGA: 'Roubo de carga', ROUBO: 'Assalto e roubo', SEQUESTRO: 'Sequestro ou reféns', TRAFICO: 'Tráfico e apreensões (PRF)', RECUPERACAO: 'Veículo ou carga roubada recuperada', PRISAO: 'Prisão de procurado' },
     campos: CAMPOS,
     ocorrencias: lista.map((o) => CAMPOS.map((c) => (o[c] === undefined ? null : o[c]))),
   };
@@ -322,7 +349,7 @@ UFS.forEach((uf) => {
 });
 indice.atualizado = agoraIso;
 indice.ufs = resumoUfs;
-indice.rodada = { brs: feitas, de: BRS.length, parada, minutos: Math.round((Date.now() - inicio) / 60000), pedidos: estat.pedidos, google: estat.google, googleFalhas: estat.googleFalhas, ...est };
+indice.rodada = { buscas: feitas, de: ALVOS.length, parada, minutos: Math.round((Date.now() - inicio) / 60000), pedidos: estat.pedidos, google: estat.google, googleFalhas: estat.googleFalhas, ...est };
 fs.writeFileSync(path.join(PASTA, 'indice.json'), JSON.stringify(indice));
 console.log('Resumo:', JSON.stringify(indice.rodada));
 console.log('Por estado:', Object.entries(resumoUfs).map(([u, r]) => `${u} ${r.total}`).join(' · '));
