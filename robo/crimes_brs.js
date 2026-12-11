@@ -128,10 +128,10 @@ const RE_VIOLENTO_EXPLICITO = /\b(assalt|roubad|roubo|rendid|refem|refens|seques
 const RE_PRISAO_DE_PROCURADO = /\b(procurad[oa]s?|foragid[oa]s?|mandado de prisao|mandados de prisao|recapturad)/;
 const RE_DROGA_ARMA = /\b(droga|drogas|maconha|cocaina|crack|skunk|haxixe|entorpecente|trafico|traficante|arma|armas|fuzil|fuzis|municao|municoes|contrabando|cigarros|descaminho|pasta base)/;
 const RE_RECUPERACAO = /\b(recuper|localiz|encontrad|apreend|flagra)/;
-const RE_VEICULO_ROUBADO = /\b(veiculo|carro|caminhonete|caminhao|carreta|moto|motocicleta|onibus|carga)s? (roubad|furtad|clonad|adulterad)/;
+const RE_VEICULO_ROUBADO = /\b(veiculo|carro|caminhonete|caminhao|carreta|moto|motocicleta|onibus|carga|automovel|picape|suv)s?( \w+){0,2} (roubad|furtad|clonad|adulterad)|\b(registro|alerta|queixa|restricao|ocorrencia) de (roubo|furto)|\bplacas? (clonad|adulterad|falsa)/;
 const RE_SEQUESTRO = /\b(sequestr|refem|refens|feito de refem|carcere privado)/;
 const RE_CARGA = /\bcargas?\b/;
-const RE_ROUBO = /\b(roub|assalt|rendid|saque|saquead)/;
+const RE_ROUBO = /\b(roub|assalt|rendid|saque|saquead|atac)/;
 const RE_ASSALTO_NA_HORA = /\b(assalt|rendid|refem|refens|arrastao|emboscada|bandidos armados|criminosos armados)/;
 
 function tipoDaNoticia(textoNorm, categoria) {
@@ -151,6 +151,17 @@ function tipoDaNoticia(textoNorm, categoria) {
   return null;
 }
 
+/** Regras de tipo mudam com o tempo: a notícia guardada é reclassificada pela manchete a cada rodada. */
+function reclassificar(o) {
+  const norm = normalizar(o.titulo);
+  const cls = classificar(o.titulo);
+  if (!cls.valido || (RE_ACIDENTE.test(norm) && !RE_VIOLENTO_EXPLICITO.test(norm))) return false;
+  const tipo = tipoDaNoticia(norm, cls.categoria);
+  if (!tipo) return false;
+  o.tipo = tipo;
+  return true;
+}
+
 // ---------- Rodada anterior ----------
 fs.mkdirSync(PASTA, { recursive: true });
 let indice = { historico: {} };
@@ -164,7 +175,8 @@ UFS.forEach((uf) => {
   try {
     const d = JSON.parse(fs.readFileSync(path.join(PASTA, uf + '.json'), 'utf8'));
     porUf[uf] = (d.ocorrencias || []).map((l) => Object.fromEntries(CAMPOS.map((c, i) => [c, l[i]])))
-      .filter((o) => new Date(o.data + 'T12:00:00-03:00').getTime() >= limite);
+      .filter((o) => new Date(o.data + 'T12:00:00-03:00').getTime() >= limite)
+      .filter(reclassificar);
   } catch (e) { /* estado sem arquivo */ }
 });
 const vistos = new Set();

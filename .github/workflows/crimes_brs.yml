@@ -7,9 +7,6 @@ name: Crimes nas rodovias federais (BRs)
 on:
   schedule:
     - cron: '30 9 * * *'   # 06:30 em Brasília
-  push:   # TEMPORÁRIO: teste no ramo de desenvolvimento (sai antes de juntar ao main)
-    branches: [claude/project-thread-d6xfv4]
-    paths: [robo/crimes_brs.js, .github/workflows/crimes_brs.yml]
   workflow_dispatch:
     inputs:
       historico:
