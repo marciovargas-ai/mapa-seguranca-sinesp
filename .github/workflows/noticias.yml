@@ -52,8 +52,8 @@ jobs:
       matrix:
         uf: ${{ fromJson(needs.lista.outputs.ufs) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Arquivos da rodada anterior
@@ -69,7 +69,7 @@ jobs:
           LIMITE: ${{ github.event.inputs.limite }}
           LOG_CIDADES: '1'
         run: node robo/coletar_noticias.js ${{ matrix.uf }} saida/${{ matrix.uf }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: noticias-${{ matrix.uf }}
@@ -82,12 +82,12 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Conteúdo atual do ramo noticias
         run: |
           mkdir -p pub
           if git fetch --depth=1 origin noticias 2>/dev/null; then git archive FETCH_HEAD | tar -x -C pub; fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: noticias-*
           path: novos
