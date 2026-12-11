@@ -4,10 +4,17 @@ nos últimos 12 meses, somados em trechos de 5 km de cada BR em cada estado.
 Grava dados/prf_trechos.json:
   { atualizado, periodo, fonte, campos, trechos: [[uf, br, km_inicial, lat, lng, acidentes, mortos, feridos_graves], ...] }
 Ficam os trechos com morte ou com pelo menos 8 acidentes, até 120 por estado (os de maior gravidade).
+
+Grava também dados/prf_km.json, a régua de quilômetros das BRs (onde fica cada km de cada BR em cada estado),
+tirada das coordenadas de todos os acidentes dos dois anos baixados. O robô de crimes nas BRs
+(robo/crimes_brs.js) usa essa régua para pôr no mapa a notícia que cita "BR-116, km 245".
+  { atualizado, passo_km, campos: [km, lat, lng], ufs: { UF: { BR: [[km, lat, lng], ...] } } }
 """
 import csv, datetime, io, json, re, sys, urllib.request, zipfile
 
 SAIDA = 'dados/prf_trechos.json'
+SAIDA_KM = 'dados/prf_km.json'
+PASSO_KM = 2
 PAGINA = 'https://www.gov.br/prf/pt-br/acesso-a-informacao/dados-abertos/dados-abertos-da-prf'
 UA = {'User-Agent': 'Mozilla/5.0 (mapa-seguranca robo)'}
 TRECHO_KM = 5
@@ -79,7 +86,13 @@ def main():
     fim = max(datas)
     inicio = fim - datetime.timedelta(days=364)
     trechos = {}
+    regua = {}
     for dt, l in registros:
+        km, lat, lng = num(l.get('km')), num(l.get('latitude')), num(l.get('longitude'))
+        uf, br = (l.get('uf') or '').strip().upper(), (l.get('br') or '').strip()
+        if km is not None and uf and re.fullmatch(r'[\d.]+', br) and int(float(br)) > 0 and lat and lng and -34 < lat < 6 and -75 < lng < -28:
+            r = regua.setdefault((uf, int(float(br)), int(km // PASSO_KM) * PASSO_KM), ([], []))
+            r[0].append(lat); r[1].append(lng)
         if dt < inicio: continue
         km, lat, lng = num(l.get('km')), num(l.get('latitude')), num(l.get('longitude'))
         uf, br = (l.get('uf') or '').strip().upper(), (l.get('br') or '').strip()
@@ -102,6 +115,15 @@ def main():
             'campos': ['uf', 'br', 'km_inicial', 'lat', 'lng', 'acidentes', 'mortos', 'feridos_graves'], 'trechos': saida}
     with open(SAIDA, 'w', encoding='utf-8') as f:
         json.dump(dado, f, ensure_ascii=False, separators=(',', ':'))
+    ufs_km = {}
+    for (uf, br, km), (las, lns) in sorted(regua.items()):
+        lat = sorted(las)[len(las) // 2]; lng = sorted(lns)[len(lns) // 2]
+        ufs_km.setdefault(uf, {}).setdefault(str(br), []).append([km, round(lat, 4), round(lng, 4)])
+    with open(SAIDA_KM, 'w', encoding='utf-8') as f:
+        json.dump({'atualizado': hoje.isoformat(), 'fonte': 'PRF, DATATRAN (coordenadas dos acidentes)', 'passo_km': PASSO_KM,
+                   'campos': ['km', 'lat', 'lng'], 'ufs': ufs_km}, f, ensure_ascii=False, separators=(',', ':'))
+    print('Régua de km:', sum(len(v) for u in ufs_km.values() for v in u.values()), 'pontos em',
+          sum(len(u) for u in ufs_km.values()), 'BRs por estado')
     print(len(saida), 'trechos;', dado['periodo'], '; mais grave:', max(saida, key=lambda x: x[6]) if saida else None)
 
 
