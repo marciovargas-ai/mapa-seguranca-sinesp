@@ -19,6 +19,7 @@ import { Camadas, PainelStore, Relato, UnidadeShopee } from '../core/painel.stor
 import { NOME_CAT_OFICIAL } from '../core/oficial';
 import { Servidor } from '../core/servidor';
 import { AreaIsp, baixarDadosPublicos, IspMunicipio, Tiroteio } from '../core/areas';
+import { COR_TIPO_BR, dataBr, NOME_TIPO_BR, nomeTrecho, resumirCrimesBr, TIPOS_VIOLENCIA_BR, Trecho } from '../core/rodovias';
 import { cadaN, distanciaKm, esc, fetchComTimeout, fmt, gravarLocal, lerLocal, normalizar, umACada, urlSegura } from '../core/util';
 
 declare const L: any;
@@ -139,6 +140,16 @@ const ESCALA_BAIRRO = ['#fde047', '#facc15', '#fb923c', '#f97316', '#ef4444', '#
         </div>
         @if (camadas().calor) { <div class="gradiente"><span>menor</span><div></div><span>maior</span></div> }
         @if (camadas().zonas && leg.zonas) { <div class="legenda-zona"><i></i> Zona vermelha (concentração)</div> }
+        @if (camadas().brs) {
+          @let rb = resumoBrs();
+          <div class="legenda-brs">
+            @if (rb.total) {
+              <span><b>Crimes nas BRs:</b> {{ rb.total }} {{ rb.total === 1 ? 'notícia' : 'notícias' }} · {{ rb.trechos.length }} {{ rb.trechos.length === 1 ? 'trecho' : 'trechos' }}</span>
+              <span class="cores">@for (c of coresBr; track c.t) { <span><i [style.background]="c.cor"></i>{{ c.nome }}</span> }</span>
+            } @else if (store.crimesBr()) { <span>Crimes nas BRs: nenhuma notícia {{ store.escopo() === 'ESTADO' ? 'no estado' : 'neste município' }} no período</span> }
+            @else { <span>Crimes nas BRs: carregando…</span> }
+          </div>
+        }
         @if (camadas().unidades) {
           <div class="legenda-unidades">
             @if (store.unidades(); as u) {
@@ -173,6 +184,10 @@ const ESCALA_BAIRRO = ['#fde047', '#facc15', '#fb923c', '#f97316', '#ef4444', '#
     .chip-cep mat-icon { font-size: 20px; width: 20px; height: 20px; }
     .controles { position: absolute; top: 12px; right: 12px; z-index: 900; display: flex; flex-direction: column; gap: 8px; }
     .botao-mapa { background: var(--mat-sys-surface-container-lowest); color: var(--mat-sys-on-surface); }
+    .legenda-brs { display: grid; gap: 4px; margin-top: 6px; font-size: 12px; }
+    .legenda-brs .cores { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+    .legenda-brs .cores span { display: inline-flex; align-items: center; gap: 4px; }
+    .legenda-brs i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
     .legenda-unidades { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
     .legenda-unidades small { opacity: .75; }
     .legenda-unidades .pino-unidade { position: relative; display: inline-block; width: 18px; height: 18px; flex: none; }
@@ -239,6 +254,7 @@ export class MapaComponent implements OnDestroy {
     { id: 'coropletico', nome: 'Proporção por município (aba Estado)', icone: 'map' },
     { id: 'unidades', nome: 'Unidades Shopee', icone: 'warehouse' },
     { id: 'relatos', nome: 'Relatos das equipes Shopee', icone: 'campaign' },
+    { id: 'brs', nome: 'Crimes nas BRs (assalto, roubo de carga, homicídio)', icone: 'remove_road' },
     { id: 'prf', nome: 'Trechos com mais acidentes nas BRs (PRF)', icone: 'add_road' },
     { id: 'satelite', nome: 'Satélite', icone: 'satellite_alt' },
     { id: 'mapaEscuro', nome: 'Mapa escuro', icone: 'dark_mode' },
@@ -270,6 +286,10 @@ export class MapaComponent implements OnDestroy {
   private layerUnidades: any;
   private layerRelatos: any;
   private layerPrf: any;
+  private layerBrs: any;
+  /** Resumo das notícias de violência nas BRs do recorte (estado ou cidade) no período do painel. */
+  protected readonly resumoBrs = computed(() => resumirCrimesBr(this.store.crimesBrRecorte()));
+  protected readonly coresBr = TIPOS_VIOLENCIA_BR.map((t) => ({ t, nome: NOME_TIPO_BR[t], cor: COR_TIPO_BR[t] }));
   /** Trechos críticos das rodovias federais (robô prf_trechos.py): só baixa quando a camada é ligada. */
   private readonly prf = signal<{ periodo: string; fonte: string; trechos: (string | number)[][] } | null>(null);
   private prfPedido = false;
@@ -416,6 +436,13 @@ export class MapaComponent implements OnDestroy {
       untracked(() => {
         if (ver && !dado && !this.prfPedido) { this.prfPedido = true; baixarDadosPublicos('prf_trechos.json', 'PRF_TRECHOS1', 7).then((d) => this.prf.set(d), () => (this.prfPedido = false)); }
         this.desenharPrf(ver && dado ? dado.trechos.filter((t) => t[0] === uf) : [], dado);
+      });
+    });
+    effect(() => {
+      const ver = this.camadas().brs; const r = this.resumoBrs();
+      untracked(() => {
+        if (ver) this.store.carregarCrimesBr();
+        this.desenharBrs(ver ? r.trechos : []);
       });
     });
     effect(() => {
@@ -667,6 +694,37 @@ export class MapaComponent implements OnDestroy {
         `<div class="popup-meta">${esc(dado?.fonte || 'PRF')} · ${esc(dado?.periodo || '')}. Acidentes de trânsito, não crimes.</div></div>`, { maxWidth: 300 });
       c.bindTooltip(`BR-${esc(String(br))} · km ${km}–${km + 5}`, { permanent: true, direction: 'right', offset: [8, 0], className: 'rotulo-prf' + (top.has(linha) ? '' : ' rotulo-prf-extra') });
       this.layerPrf.addLayer(c);
+    }
+  }
+
+  /** Crimes nas BRs: um círculo por trecho de 10 km (ou por município, quando a notícia não diz o km).
+   *  Tamanho = nº de notícias; cor = o tipo mais grave do trecho. */
+  private desenharBrs(trechos: Trecho[]): void {
+    if (!this.map) return;
+    if (!this.layerBrs) this.layerBrs = L.layerGroup().addTo(this.map);
+    this.layerBrs.clearLayers();
+    const top = new Set(trechos.slice(0, 10));
+    for (const t of trechos) {
+      const tipoCor = TIPOS_VIOLENCIA_BR.find((x) => t.tipos[x]) || 'ROUBO';
+      const cor = COR_TIPO_BR[tipoCor];
+      const lado = 7 + Math.min(10, Math.sqrt(t.total) * 2.2);
+      const icone = L.divIcon({ className: 'marcador-br', iconSize: [lado * 2, lado * 2],
+        html: `<span style="background:${cor};width:${lado * 2}px;height:${lado * 2}px"><b>${t.total > 1 ? t.total : ''}</b></span>` });
+      const m = L.marker([t.lat, t.lng], { icon: icone, keyboard: true, title: nomeTrecho(t) });
+      const tipos = TIPOS_VIOLENCIA_BR.filter((x) => t.tipos[x]).map((x) => `${esc(NOME_TIPO_BR[x])}: ${t.tipos[x]}`).join(' · ');
+      const lista = t.ultimas.map((o) => {
+        const url = urlSegura(o.link);
+        const titulo = url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(o.titulo)}</a>` : esc(o.titulo);
+        return `<li><span style="color:${COR_TIPO_BR[o.tipo]}">●</span> ${esc(dataBr(o.data))} · ${titulo}<small> · ${esc(o.veiculo)}${o.fontes > 1 ? ` (+${o.fontes - 1})` : ''}</small></li>`;
+      }).join('');
+      m.bindPopup(`<div class="popup"><span class="popup-cat" style="color:${cor}">Crime em rodovia federal · notícias</span>` +
+        `<div class="popup-titulo">${esc(nomeTrecho(t))}</div>` +
+        `<div>${t.total} ${t.total === 1 ? 'notícia' : 'notícias'} de violência no período · ${tipos}</div>` +
+        (t.municipios.length ? `<div class="popup-meta">${esc(t.municipios.slice(0, 4).join(', '))}</div>` : '') +
+        `<ul class="popup-lista">${lista}</ul>` +
+        `<div class="popup-meta">${t.kmIni >= 0 ? 'Posição pelo km citado' : 'Posição: ponto da BR mais perto do município citado'} (régua de km da PRF). A PRF não publica crimes por rodovia; a base é a imprensa.</div></div>`, { maxWidth: 340 });
+      m.bindTooltip(t.kmIni >= 0 ? `BR-${t.br} · km ${t.kmIni}–${t.kmIni + 10}` : `BR-${t.br}`, { permanent: true, direction: 'right', offset: [lado, 0], className: 'rotulo-br' + (top.has(t) ? '' : ' rotulo-prf-extra') });
+      this.layerBrs.addLayer(m);
     }
   }
 

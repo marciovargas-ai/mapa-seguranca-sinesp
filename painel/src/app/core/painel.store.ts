@@ -11,6 +11,7 @@ import { CFG, ESTADOS } from './dados';
 import { gerarInsights } from './insights';
 import { Filtrados, Ocorrencia, Oficial, Pacote, Panorama } from './modelos';
 import { buscarMunicipio, municipioMaisProximo, municipioPorCodigo, municipiosUf } from './municipios';
+import { carregarCrimesBr, crimesNoPeriodo, CrimesBrUf } from './rodovias';
 import { carregarPopulacao, enriquecerOficial, enriquecerPanorama, PopulacaoUf } from './populacao';
 import { aplicarPeriodo, mesesDoPeriodo } from './periodo';
 import { Servidor } from './servidor';
@@ -19,7 +20,7 @@ import { distanciaKm, fetchComTimeout, gravarLocal, lerLocal, normalizar, tsPara
 
 export type Aba = 'PANORAMA' | 'OFICIAL' | 'ESTADO' | 'ZONAS' | 'FACCOES' | 'NOTICIAS';
 export type Escopo = 'CIDADE' | 'ESTADO';
-export interface Camadas { zonas: boolean; calor: boolean; pinos: boolean; bairros: boolean; fronteira: boolean; vizinhos: boolean; satelite: boolean; mapaEscuro: boolean; coropletico: boolean; delegacias: boolean; oficial: boolean; unidades: boolean; relatos: boolean; prf: boolean }
+export interface Camadas { zonas: boolean; calor: boolean; pinos: boolean; bairros: boolean; fronteira: boolean; vizinhos: boolean; satelite: boolean; mapaEscuro: boolean; coropletico: boolean; delegacias: boolean; oficial: boolean; unidades: boolean; relatos: boolean; prf: boolean; brs: boolean }
 export interface UnidadeShopee {
   codigo: string; nome: string; status: string; uf: string; cidade: string; endereco: string; tipo: string; operacao: string;
   regiao: string; gestor: string; classe: string; analistas: { nome: string; email: string; telefone: string }[];
@@ -37,7 +38,7 @@ export interface Status { icone: string; texto: string; tipo: '' | 'ok' | 'erro'
 export type Foco = { lat: number; lng: number; zoom?: number; raio?: number; n: number } | null;
 
 const CHAVE_CAMADAS = 'MAPA_SEG_CAMADAS';
-const CAMADAS_PADRAO: Camadas = { zonas: true, calor: false, pinos: true, bairros: true, fronteira: true, vizinhos: false, satelite: false, mapaEscuro: false, coropletico: true, delegacias: true, oficial: true, unidades: false, relatos: true, prf: false };
+const CAMADAS_PADRAO: Camadas = { zonas: true, calor: false, pinos: true, bairros: true, fronteira: true, vizinhos: false, satelite: false, mapaEscuro: false, coropletico: true, delegacias: true, oficial: true, unidades: false, relatos: true, prf: false, brs: true };
 function lerCamadas(): Camadas {
   try {
     const g = JSON.parse(lerLocal(CHAVE_CAMADAS) || '{}');
@@ -267,6 +268,23 @@ export class PainelStore {
   }
 
   /** Avisos meteorológicos do INMET em vigor no local aberto (carregam depois dos dados principais). */
+  /** Crimes nas BRs do estado aberto (robô crimes_brs.js): baixado depois do essencial. */
+  readonly crimesBr = signal<CrimesBrUf | null>(null);
+  /** Notícias de violência nas BRs no período do painel; na cidade, só as do município. */
+  readonly crimesBrRecorte = computed(() => {
+    const d = this.crimesBr();
+    if (!d || d.uf !== this.uf()) return [];
+    const lista = crimesNoPeriodo(d, this.periodoDias());
+    const ibge = this.ibgeCidade();
+    return this.escopo() === 'CIDADE' && ibge ? lista.filter((o) => o.ibge === ibge) : lista;
+  });
+  carregarCrimesBr(): void {
+    const uf = this.uf();
+    if (this.crimesBr()?.uf === uf) return;
+    this.crimesBr.set(null);
+    carregarCrimesBr(uf).then((d) => { if (d && this.uf() === uf) this.crimesBr.set(d); });
+  }
+
   readonly inmet = signal<{ chave: string; avisos: AvisoInmet[] } | null>(null);
   carregarInmet(): void {
     const uf = this.uf(), ibge = this.ibgeCidade();
@@ -366,6 +384,8 @@ export class PainelStore {
     if (!ehEstado) this.carregarAreas(uf, mun!.nome, mun!.ibge);
     // Avisos do INMET depois do essencial
     setTimeout(() => this.carregarInmet(), 2000);
+    // Crimes nas BRs (camada e cartão do Panorama), também depois do essencial
+    setTimeout(() => this.carregarCrimesBr(), 1500);
     if (this.populacao()?.uf !== uf) {
       this.populacao.set(null);
       carregarPopulacao(uf).then((p) => { if (p && this.uf() === uf) this.populacao.set(p); });

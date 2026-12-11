@@ -150,6 +150,15 @@ html.tema-escuro .cartao { background: var(--mat-sys-surface-container-low); }
 .leaflet-tooltip.rotulo-prf { background: #fff7ed; color: #7c2d12; border: 1px solid #f59e0b; border-radius: 6px; padding: 1px 6px; font: 700 11px/1.3 Roboto, sans-serif; box-shadow: 0 1px 3px rgba(0,0,0,.25); white-space: nowrap; }
 .leaflet-tooltip.rotulo-prf::before { display: none; }
 .leaflet-container.zoom-estado .rotulo-prf-extra { display: none; }
+/* Crimes nas BRs: losango com o nº de notícias do trecho */
+.marcador-br { background: none; border: 0; }
+.marcador-br span { display: grid; place-items: center; box-sizing: border-box; border: 2px solid #fff; border-radius: 4px; transform: rotate(45deg) scale(.78);
+  color: #fff; font: 700 11px/1 Roboto, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.marcador-br b { transform: rotate(-45deg); text-shadow: 0 0 2px rgba(0,0,0,.5); }
+.leaflet-tooltip.rotulo-br { background: #fef2f2; color: #7f1d1d; border: 1px solid #dc2626; border-radius: 6px; padding: 1px 6px; font: 700 11px/1.3 Roboto, sans-serif; box-shadow: 0 1px 3px rgba(0,0,0,.25); white-space: nowrap; }
+.leaflet-tooltip.rotulo-br::before { display: none; }
+.popup-lista { margin: 6px 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; }
+.popup-lista small { opacity: .75; }
 .rotulo-bairro div:hover { background: #fcd34d; }
 .rotulo-bairro i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #fff; }
 .leaflet-container:not(.zoom-perto) .rotulo-extra { display: none; }

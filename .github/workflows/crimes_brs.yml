@@ -1,0 +1,47 @@
+name: Crimes nas rodovias federais (BRs)
+
+# Notícias de violência nas BRs de todo o Brasil (assalto, roubo de carga, homicídio, tiros, sequestro)
+# e ações da PRF, BR por BR, postas no km da rodovia pela régua da PRF (dados/prf_km.json).
+# Publica dados/brs/<UF>.json (12 meses) e dados/brs/indice.json. A primeira rodada de cada BR busca
+# os 12 meses; as seguintes, só os últimos dias.
+on:
+  schedule:
+    - cron: '30 9 * * *'   # 06:30 em Brasília
+  workflow_dispatch:
+    inputs:
+      historico:
+        description: 'Refazer os 12 meses de todas as BRs (1 = sim)'
+        required: false
+      brs:
+        description: 'Só estas BRs, separadas por vírgula (vazio = todas)'
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: crimes-brs
+  cancel-in-progress: false
+jobs:
+  brs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Régua de km da PRF
+        run: |
+          if [ ! -f dados/prf_km.json ]; then
+            python3 -u scripts/prf_trechos.py
+          fi
+      - name: Coletar notícias das BRs
+        env:
+          HISTORICO: ${{ github.event.inputs.historico }}
+          BRS: ${{ github.event.inputs.brs }}
+        run: node robo/crimes_brs.js
+      - name: Publicar
+        run: |
+          git config user.name "robo-sinesp"
+          git config user.email "robo-sinesp@users.noreply.github.com"
+          git add dados/brs dados/prf_km.json dados/prf_trechos.json
+          git diff --cached --quiet || (git commit -m "Crimes nas BRs: $(date -u +%Y-%m-%d)" && git pull --rebase && git push)
