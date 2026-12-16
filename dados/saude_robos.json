@@ -14,17 +14,17 @@
   "ultimo_sucesso": "2026-12-16T14:17:26+00:00"
  },
  "roubos_mg": {
-  "detalhe": "registro inicial (última execução boa conhecida)",
+  "detalhe": "agosto/2025 a julho/2026",
   "limite_dias": 21,
   "situacao": "ok",
-  "ultima_tentativa": "2026-12-10T12:00:00+00:00",
-  "ultimo_sucesso": "2026-12-10T12:00:00+00:00"
+  "ultima_tentativa": "2026-12-16T20:37:33+00:00",
+  "ultimo_sucesso": "2026-12-16T20:37:33+00:00"
  },
  "roubos_rs": {
-  "detalhe": "registro inicial (última execução boa conhecida)",
+  "detalhe": "dezembro/2025 a novembro/2026",
   "limite_dias": 21,
   "situacao": "ok",
-  "ultima_tentativa": "2026-12-10T12:00:00+00:00",
-  "ultimo_sucesso": "2026-12-10T12:00:00+00:00"
+  "ultima_tentativa": "2026-12-16T20:37:24+00:00",
+  "ultimo_sucesso": "2026-12-16T20:37:24+00:00"
  }
 }
