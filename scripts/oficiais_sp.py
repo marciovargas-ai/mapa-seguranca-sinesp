@@ -6,11 +6,14 @@ Saída por município: dados/oficial/<ibge7>.json
     grade:{cat:[[lat,lng,n]]} }   pontos = crimes contra a vida (todos); grade = roubos/furtos/veículos em células de ~330 m
 e dados/oficial/indice.json { ibge: {uf, orgao, periodo, total} }
 """
-import datetime, io, json, os, re, sys, urllib.request, unicodedata
+import datetime, json, os, re, sys, unicodedata
+from rede import FonteIndisponivel, NaoPublicado, aviso, baixar, registrar_saude
 from collections import Counter, defaultdict
 
 BASE = 'https://www.ssp.sp.gov.br/assets/estatistica/transparencia/spDados/SPDadosCriminais_{}.xlsx'
 SAIDA = 'dados/oficial'
+CACHE = '.cache/ssp_sp'  # guardado entre execuções pelo actions/cache
+ROBO = 'oficiais_sp'
 CELULA = 0.003  # graus (~330 m)
 
 CATS = [  # ordem importa
@@ -57,17 +60,6 @@ def titulo(s):
     s = re.sub(r'\s+', ' ', str(s or '')).strip()
     return s.title() if s and s.upper() not in ('NULL', 'NAO INFORMADO', 'NÃO INFORMADO') else ''
 
-def baixar(url, tentativas=4):
-    import time
-    for i in range(tentativas):
-        try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (mapa-seguranca robo)'})
-            with urllib.request.urlopen(req, timeout=1200) as r:
-                return r.read()
-        except Exception as e:
-            if '404' in str(e) or i == tentativas - 1: raise
-            print('  nova tentativa', url, e, flush=True); time.sleep(20 * (i + 1))
-
 def norm(t):
     s = unicodedata.normalize('NFD', str(t or '').lower())
     s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
@@ -96,13 +88,40 @@ def main():
     vistos, rubricas, minimo, maximo = set(), Counter(), None, None
     por_nome = codigos_sp()
     print('municípios na base:', len(por_nome), flush=True)
+    # 1) Baixa (ou reaproveita) os arquivos dos dois anos. Se o site da SSP-SP estiver
+    #    fora, mantém os dados publicados antes e sai sem erro: o painel continua com
+    #    a última versão boa e a verificação de saúde avisa se o atraso ficar grande.
+    arquivos, mudou, faltando = {}, False, []
     for ano in (hoje.year, hoje.year - 1):
         try:
-            b = baixar(BASE.format(ano))
-        except Exception as e:
-            print('sem arquivo', ano, e, flush=True); continue
-        print('baixado', ano, len(b) // 1_000_000, 'MB', flush=True)
-        wb = openpyxl.load_workbook(io.BytesIO(b), read_only=True)
+            # se o site já falhou no primeiro arquivo, não insiste tanto no segundo
+            caminho, novo = baixar(BASE.format(ano), os.path.join(CACHE, f'SPDadosCriminais_{ano}.xlsx'),
+                                   tentativas=2 if faltando else 5)
+            arquivos[ano] = caminho
+            mudou = mudou or novo
+            print('arquivo', ano, os.path.getsize(caminho) // 1_000_000, 'MB', '(novo)' if novo else '(do cache)', flush=True)
+        except NaoPublicado as e:
+            if ano == hoje.year:
+                print('arquivo', ano, 'ainda não publicado', flush=True)
+            else:
+                faltando.append(f'{ano}: {e}')
+        except FonteIndisponivel as e:
+            faltando.append(f'{ano}: {e}')
+    if faltando or not arquivos:
+        motivo = '; '.join(faltando) or 'nenhum arquivo publicado'
+        aviso(f'SSP-SP indisponível; mantidos os dados anteriores de dados/oficial ({motivo})')
+        registrar_saude(ROBO, False, motivo, limite_dias=21)
+        return
+    idx_path = os.path.join(SAIDA, 'indice.json')
+    anterior = _ultima_atualizacao(idx_path)
+    if not mudou and anterior and (hoje - anterior).days < 30:
+        print('arquivos da SSP-SP sem mudança desde', anterior, '; nada a refazer', flush=True)
+        registrar_saude(ROBO, True, f'sem mudança na fonte desde {anterior}', limite_dias=21)
+        return
+
+    # 2) Processa
+    for ano, caminho in arquivos.items():
+        wb = openpyxl.load_workbook(caminho, read_only=True)
         for ws in wb.worksheets:
             it = ws.iter_rows(values_only=True)
             cab = next(it, None)
@@ -142,13 +161,14 @@ def main():
                 maximo = d if not maximo or d > maximo else maximo
                 n += 1
             print('  aba', ws.title, n, 'ocorrências no período', flush=True)
-        del b, wb
+        wb.close()
     if not mun:
-        print('nada processado'); sys.exit(1)
+        aviso('SSP-SP: arquivos baixados, mas nenhuma ocorrência reconhecida (formato mudou?); mantidos os dados anteriores')
+        registrar_saude(ROBO, False, 'formato do arquivo não reconhecido', limite_dias=21)
+        return
     print('rubricas mais comuns:', rubricas.most_common(40))
     os.makedirs(SAIDA, exist_ok=True)
     periodo = f'{minimo:%d/%m/%Y} a {maximo:%d/%m/%Y}'
-    idx_path = os.path.join(SAIDA, 'indice.json')
     indice = json.load(open(idx_path)) if os.path.exists(idx_path) else {}
     for ibge, m in mun.items():
         saida = {
@@ -164,6 +184,16 @@ def main():
     json.dump(indice, open(idx_path, 'w'), ensure_ascii=False, separators=(',', ':'))
     cap = mun.get('3550308')
     print('municípios:', len(mun), 'período', periodo, '| capital:', dict(cap['cats']) if cap else None)
+    registrar_saude(ROBO, True, f'{len(mun)} municípios, {periodo}', limite_dias=21)
+
+
+def _ultima_atualizacao(idx_path):
+    """Data do último processamento bem-sucedido (campo atualizado do arquivo da capital)."""
+    try:
+        d = json.load(open(os.path.join(os.path.dirname(idx_path), '3550308.json'), encoding='utf-8'))
+        return datetime.date.fromisoformat(d['atualizado'])
+    except Exception:
+        return None
 
 if __name__ == '__main__':
     main()
