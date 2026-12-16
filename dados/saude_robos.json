@@ -3,15 +3,15 @@
   "detalhe": "12/2025 a 11/2026",
   "limite_dias": 45,
   "situacao": "ok",
-  "ultima_tentativa": "2026-12-16T13:56:31+00:00",
-  "ultimo_sucesso": "2026-12-16T13:56:31+00:00"
+  "ultima_tentativa": "2026-12-16T14:17:28+00:00",
+  "ultimo_sucesso": "2026-12-16T14:17:28+00:00"
  },
  "oficiais_sp": {
-  "detalhe": "2026: https://www.ssp.sp.gov.br/assets/estatistica/transparencia/spDados/SPDadosCriminais_2026.xlsx: <urlopen error timed out>; 2025: https://www.ssp.sp.gov.br/assets/estatistica/transparencia/spDados/SPDadosCriminais_2025.xlsx: <urlopen error timed out>",
+  "detalhe": "644 municípios, 09/12/2025 a 31/10/2026",
   "limite_dias": 21,
-  "situacao": "fonte_indisponivel",
-  "ultima_tentativa": "2026-12-16T13:56:20+00:00",
-  "ultimo_sucesso": "2026-12-01T15:01:20+00:00"
+  "situacao": "ok",
+  "ultima_tentativa": "2026-12-16T14:17:26+00:00",
+  "ultimo_sucesso": "2026-12-16T14:17:26+00:00"
  },
  "roubos_mg": {
   "detalhe": "registro inicial (última execução boa conhecida)",
