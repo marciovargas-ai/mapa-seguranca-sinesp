@@ -15,7 +15,9 @@ import datetime as dt
 import io
 import json
 import sys
-import urllib.request
+import os
+
+from rede import FonteIndisponivel, aviso, baixar, registrar_saude
 
 URL = 'https://www.ispdados.rj.gov.br/Arquivos/BaseDPEvolucaoMensalCisp.csv'
 CAMPOS = {
@@ -56,8 +58,13 @@ def main():
     if args.arquivo:
         bruto = open(args.arquivo, 'rb').read()
     else:
-        req = urllib.request.Request(URL, headers={'User-Agent': 'mapa-seguranca-robo'})
-        bruto = urllib.request.urlopen(req, timeout=300).read()
+        try:
+            caminho, _ = baixar(URL, os.path.join('.cache', 'isp_rj', 'BaseDPEvolucaoMensalCisp.csv'), prazo=900)
+        except FonteIndisponivel as e:
+            aviso(f'ISP-RJ indisponível; mantido o arquivo anterior ({e})')
+            registrar_saude('isp_rj', False, e, limite_dias=45)
+            return 0
+        bruto = open(caminho, 'rb').read()
     for cod in ('utf-8-sig', 'latin-1'):
         try:
             texto = bruto.decode(cod)
@@ -108,6 +115,7 @@ def main():
                    'fonte': 'ISP-RJ, ocorrências por área de delegacia (CISP)',
                    'periodo': {'de': rotulo(inicio), 'ate': rotulo(ultimo)},
                    'campos': campos, 'municipios': municipios}, f, ensure_ascii=False, separators=(',', ':'))
+    registrar_saude('isp_rj', True, f'{rotulo(inicio)} a {rotulo(ultimo)}', limite_dias=45)
     print(len(por_cisp), 'CISPs;', len(municipios), 'municípios; período', rotulo(inicio), 'a', rotulo(ultimo))
 
 

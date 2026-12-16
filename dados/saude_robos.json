@@ -1,0 +1,6 @@
+{
+ "isp_rj": {"detalhe": "registro inicial (última execução boa conhecida)", "limite_dias": 45, "situacao": "ok", "ultima_tentativa": "2026-12-01T15:01:28+00:00", "ultimo_sucesso": "2026-12-01T15:01:28+00:00"},
+ "oficiais_sp": {"detalhe": "registro inicial (última execução boa conhecida)", "limite_dias": 21, "situacao": "ok", "ultima_tentativa": "2026-12-08T23:49:44+00:00", "ultimo_sucesso": "2026-12-01T15:01:20+00:00"},
+ "roubos_mg": {"detalhe": "registro inicial (última execução boa conhecida)", "limite_dias": 21, "situacao": "ok", "ultima_tentativa": "2026-12-10T12:00:00+00:00", "ultimo_sucesso": "2026-12-10T12:00:00+00:00"},
+ "roubos_rs": {"detalhe": "registro inicial (última execução boa conhecida)", "limite_dias": 21, "situacao": "ok", "ultima_tentativa": "2026-12-10T12:00:00+00:00", "ultimo_sucesso": "2026-12-10T12:00:00+00:00"}
+}

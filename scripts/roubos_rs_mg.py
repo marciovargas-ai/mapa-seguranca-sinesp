@@ -9,6 +9,7 @@ MG: Sejusp-MG, dados abertos (dados.mg.gov.br): "Crimes violentos" (natureza ROU
 Se uma fonte falhar, mantém o que já havia no arquivo para aquele estado.
 """
 import csv, io, json, os, re, sys, unicodedata, urllib.parse, urllib.request
+from rede import aviso, baixar, registrar_saude
 
 SAIDA = 'dados/roubos_rs_mg.json'
 UA = {'User-Agent': 'Mozilla/5.0 (mapa-seguranca robo)'}
@@ -18,8 +19,8 @@ MG_CKAN = 'https://dados.mg.gov.br/api/3/action/package_show?id='
 
 
 def get(url, timeout=300):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
-        return r.read()
+    # timeout antigo = prazo total; cada leitura parada cai em 60 s e tenta de novo (scripts/rede.py)
+    return baixar(url, tentativas=4, timeout=60, prazo=max(timeout, 120))
 
 
 def norm(t):
@@ -147,8 +148,10 @@ def main():
             atual['municipios'] = {k: v for k, v in atual['municipios'].items() if not k.startswith(prefixo[uf])}
             atual['municipios'].update(mun)
             ok += 1
+            registrar_saude(f'roubos_{uf.lower()}', True, est.get('periodo', ''), limite_dias=21)
         except Exception as e:
-            print(f'{uf} indisponível hoje ({e}); mantém o anterior', file=sys.stderr)
+            aviso(f'{uf} indisponível hoje ({e}); mantém o anterior')
+            registrar_saude(f'roubos_{uf.lower()}', False, e, limite_dias=21)
     with open(SAIDA, 'w', encoding='utf-8') as fh:
         json.dump(atual, fh, ensure_ascii=False, separators=(',', ':'))
     print(ok, 'estados atualizados')

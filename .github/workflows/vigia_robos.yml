@@ -1,0 +1,42 @@
+name: Vigia dos robôs (corrige e avisa)
+
+# Roda sozinho quando um robô de dados termina. Se o robô falhou ou uma fonte oficial estava fora do ar,
+# abre um aviso (issue, que chega por e-mail), tenta de novo sozinho (15 min, 1 h e 2 h depois) e fecha o
+# aviso com a confirmação quando resolve. Detalhes em scripts/vigia_robos.py.
+on:
+  workflow_run:
+    workflows:
+      - Dados oficiais por bairro (secretarias estaduais)
+      - Roubos por município (RS e MG)
+      - Atualizar Sinesp
+      - Atualizar bases por área (bairros IBGE e ISP-RJ)
+      - Referência nacional (taxas de todos os municípios)
+      - Homicídios por município (SIM/DATASUS)
+      - Trechos críticos das rodovias federais (PRF)
+      - Crimes nas rodovias federais (BRs)
+      - Robô de notícias (todos os municípios)
+      - Bairros do OpenStreetMap (municípios sem malha do IBGE)
+      - Aquecer painel na CDN
+    types: [completed]
+permissions:
+  contents: read
+  actions: write
+  issues: write
+concurrency:
+  group: vigia-${{ github.event.workflow_run.workflow_id }}
+  cancel-in-progress: false
+jobs:
+  vigiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Vigiar, tentar de novo e avisar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -u scripts/vigia_robos.py

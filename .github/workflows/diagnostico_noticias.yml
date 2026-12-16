@@ -21,8 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Coletar com diagnóstico
@@ -30,7 +30,7 @@ jobs:
           DIAGNOSTICO: '1'
           IBGES: ${{ github.event.inputs.ibges }}
         run: node robo/coletar_noticias.js ${{ github.event.inputs.uf }} saida
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: diagnostico
           path: saida
