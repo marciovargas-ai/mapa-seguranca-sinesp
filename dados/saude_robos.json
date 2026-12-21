@@ -1,10 +1,10 @@
 {
  "isp_rj": {
-  "detalhe": "https://www.ispdados.rj.gov.br/Arquivos/BaseDPEvolucaoMensalCisp.csv: <urlopen error timed out>",
+  "detalhe": "12/2025 a 11/2026",
   "limite_dias": 45,
-  "situacao": "fonte_indisponivel",
-  "ultima_tentativa": "2026-12-21T20:09:25+00:00",
-  "ultimo_sucesso": "2026-12-16T14:17:28+00:00"
+  "situacao": "ok",
+  "ultima_tentativa": "2026-12-21T20:27:14+00:00",
+  "ultimo_sucesso": "2026-12-21T20:27:14+00:00"
  },
  "oficiais_sp": {
   "detalhe": "644 municípios, 09/12/2025 a 31/10/2026",
