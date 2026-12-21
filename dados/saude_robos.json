@@ -1,9 +1,9 @@
 {
  "isp_rj": {
-  "detalhe": "12/2025 a 11/2026",
+  "detalhe": "https://www.ispdados.rj.gov.br/Arquivos/BaseDPEvolucaoMensalCisp.csv: <urlopen error timed out>",
   "limite_dias": 45,
-  "situacao": "ok",
-  "ultima_tentativa": "2026-12-16T14:17:28+00:00",
+  "situacao": "fonte_indisponivel",
+  "ultima_tentativa": "2026-12-21T20:09:25+00:00",
   "ultimo_sucesso": "2026-12-16T14:17:28+00:00"
  },
  "oficiais_sp": {
