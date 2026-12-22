@@ -32,6 +32,7 @@ export const Servidor = {
     chamar<{ ok: boolean; resposta?: string; conversaId?: string; erro?: string; configurado?: boolean }>('perguntarAgenteIA', pergunta, contexto, conversaId, idioma),
   exportar: (formato: 'pdf' | 'sheets', titulo: string, local: string, pergunta: string, resposta: string) =>
     chamar<{ ok: boolean; url: string; nome: string }>('exportarRespostaIA', formato, titulo, local, pergunta, resposta),
+  relatorioServicos: (dados: object, idioma: string) => chamar<{ ok: boolean; url: string; nome: string; erro?: string }>('gerarRelatorioServicos', dados, idioma),
   unidadesShopee: () => chamar<any>('obterUnidadesShopee', false),
   favoritos: () => chamar<{ ok: boolean; conta: string; favoritos: { uf: string; nome: string }[] | null }>('obterFavoritos'),
   salvarFavoritos: (lista: { uf: string; nome: string }[]) => chamar<any>('salvarFavoritos', lista),

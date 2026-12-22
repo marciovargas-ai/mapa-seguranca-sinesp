@@ -253,6 +253,21 @@ html.tema-escuro .popup-meta { color: #a9b6cf; }
 .popup-cep .cep-acoes { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .popup-cep .bt-salvar-pino { border: 0; background: #113366; color: #fff; border-radius: 999px; padding: 6px 14px; font: 600 13px Roboto, sans-serif; cursor: pointer; }
 .popup-cep .bt-salvar-pino:hover { background: #0b2448; }
+.mso { font-family: 'Material Symbols Outlined'; font-style: normal; font-weight: normal; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; -webkit-font-feature-settings: 'liga'; font-feature-settings: 'liga'; }
+/* Serviços públicos perto das unidades e do pino */
+.pino-servico { background: none; border: 0; }
+.pino-servico span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .45); box-sizing: border-box; }
+.pino-servico .mso { color: #fff; font-size: 15px; }
+.lista-servicos { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 3px; font-size: 12.5px; }
+.lista-servicos li { display: grid; grid-template-columns: 20px 112px 1fr auto; gap: 6px; align-items: center; }
+.lista-servicos li > i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; }
+.lista-servicos li > i .mso { color: #fff; font-size: 13px; }
+.lista-servicos .serv-tipo { font-weight: 600; }
+.lista-servicos .serv-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.lista-servicos .serv-sem { opacity: .65; font-style: italic; }
+.lista-servicos .serv-km { white-space: nowrap; }
+.perto-servicos .bt-servicos { display: block; margin: 8px 0 0 auto; border: 0; background: #EE4D2D; color: #fff; border-radius: 999px; padding: 6px 14px; font: 600 12.5px Roboto, sans-serif; cursor: pointer; }
+.perto-servicos .bt-servicos:hover { background: #d03f22; }
 .popup-cep .pino-autor { display: block; margin-top: 2px; font-size: 12px; color: #475569; }
 .popup-cep .bt-remover-cep { border: 1px solid currentColor; background: none; color: #EE4D2D; border-radius: 999px; padding: 5px 14px; font: 600 13px Roboto, sans-serif; cursor: pointer; }
 .popup-cep .bt-remover-cep:hover { background: #EE4D2D; color: #fff; }

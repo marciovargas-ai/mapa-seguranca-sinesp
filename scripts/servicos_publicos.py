@@ -110,20 +110,25 @@ def ler_cnes(caminho_csv):
 
 # ---------- OpenStreetMap: polícias, guarda e bombeiros ----------
 
-RE_GM = re.compile(r'guarda\s+(civil\s+)?municipal|guarda\s+civil|\bg\.?c\.?m\b|\bgcm\b|guarda\s+metropolitana|\bguarda\b', re.I)
+RE_GM = re.compile(r'guarda\s+(civil\s+)?municipal|guarda\s+civil|\bg\.?c\.?m\b|\bgcm\b|guarda\s+metropolitana|pol[ií]cia\s+municipal|\bguarda\b', re.I)
+# Não é atendimento ao público numa emergência: presídio, cadeia, fórum, Detran, posto fiscal, guarita de condomínio...
+RE_FORA = re.compile(r'pres[ií]dio|penitenci[aá]ri|\bcadeia\b|pol[ií]cia\s+penal|\bf[oó]rum\b|\bdetran\b|posto\s+fiscal|guarita|recep[çc][aã]o|'
+                     r'defesa\s+civil|p[aá]tio\s+de|academia\s+de\s+pol[ií]cia|\bseguran[çc]a\s+privada|portaria|centro\s+de\s+deten', re.I)
 RE_BOMB = re.compile(r'bombeir|\bcbm\w*\b|\bgbm\b|\bsgb\b|\bbbm\b|brigada\s+de\s+inc[eê]ndio', re.I)
 RE_FED = re.compile(r'pol[ií]cia\s+federal|\bdpf\b|rodovi[aá]ria\s+federal|\bprf\b|\bpf\b|for[çc]a\s+nacional|\bdelegacia\s+da\s+pol[ií]cia\s+federal', re.I)
-RE_PC = re.compile(r'pol[ií]cia\s+civil|delegacia|\bd\.?p\.?\b|\bdp\b|distrito\s+policial|\bdeam\b|\bddm\b|\bdhpp\b|\bdeic\b|\bdenarc\b|'
+RE_PC = re.compile(r'pol[ií]cia\s+c[ií]vil|pol[ií]cia\s+judici[aá]ria|delegacia|\bd\.?p\.?\b|\bdp\b|distrito\s+policial|\bdeam\b|\bddm\b|\bdhpp\b|\bdeic\b|\bdenarc\b|'
                    r'plant[aã]o\s+policial|\bcentral\s+de\s+flagrante|\bdelpol\b|\bpcerj\b|\bpc[a-z]{2}\b|\bdepol\b|\bdrp\b|\bdel\.?\s|\binstituto\s+m[eé]dico\s+legal|\biml\b', re.I)
-RE_PM = re.compile(r'pol[ií]cia\s+militar|batalh[aã]o|\bbpm\b|\bbpm\w*\b|\b\d+\s*[ºª°o]?\s*bpm|companhia|\bcia\b|\bcpm\b|\bpm\b|\bpm[a-z]{2}\b|'
+RE_PM = re.compile(r'pol[ií]cia\s+militar|batalh[aã]o|\bbpm\b|\bbpm\w*\b|\b\d+\s*[ºª°o]?\s*bpm|companhia|\bcia\b|\bcpm\b|\bpm\b|\bpm[a-z]{2,3}\b|\bdpo\b|cabine\s+(de\s+)?pol|base\s+de\s+seguran[çc]a|pol[ií]cia\s+ambiental|'
                    r'base\s+comunit|base\s+m[oó]vel|destacamento|r[aá]dio\s*patrulha|pelot[aã]o|\bronda\b|\brota\b|\bcopom\b|'
-                   r'posto\s+policial|\bdpm\b|\bgpm\b|\bppm\b|\bcpa\b|\bbope\b|\bupp\b|pol[ií]cia\s+rodovi[aá]ria\s+estadual|'
+                   r'\bdpm\b|\bgpm\b|\bppm\b|\bcpa\b|\bbope\b|\bupp\b|pol[ií]cia\s+rodovi[aá]ria(?!\s+federal)|'
                    r'policiamento|brigada\s+militar|\bbm\b', re.I)
 
 
 def classificar_policia(tags):
     """Tipo de uma amenity=police do OSM pelo nome, operador e nome oficial."""
     texto = ' | '.join(str(tags.get(k) or '') for k in ('name', 'official_name', 'short_name', 'alt_name', 'operator', 'police', 'description'))
+    if RE_FORA.search(texto):
+        return None
     if RE_BOMB.search(texto):
         return 'BOMBEIROS'
     if RE_FED.search(texto):
@@ -177,6 +182,8 @@ def ler_osm(seq):
             if p.get('disused') or p.get('abandoned') or str(p.get('access') or '') == 'private':
                 continue
             cat = 'BOMBEIROS' if p.get('amenity') == 'fire_station' else classificar_policia(p)
+            if not cat:
+                continue
             if cat == 'BOMBEIROS' and p.get('amenity') == 'fire_station' and re.search(r'brigada|particular|aeroporto|industrial', str(p.get('name') or '') + str(p.get('operator') or ''), re.I) \
                     and not RE_BOMB.search(str(p.get('operator') or '') + ' ' + str(p.get('name') or '')):
                 continue  # brigada particular de fábrica/aeroporto
