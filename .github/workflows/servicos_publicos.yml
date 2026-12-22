@@ -1,0 +1,34 @@
+name: Serviços públicos (PM, Polícia Civil, Guarda, Bombeiros e saúde)
+
+on:
+  schedule:
+    - cron: '0 12 8 * *'   # dia 8 de cada mês, 09:00 em Brasília
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/servicos_publicos.py
+      - .github/workflows/servicos_publicos.yml
+
+permissions:
+  contents: write
+
+jobs:
+  servicos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool > /dev/null
+          pip install geopandas==1.2.0 pyogrio==0.13.0 shapely
+      - name: CNES (saúde) e OpenStreetMap (polícias, guarda e bombeiros) do Brasil inteiro
+        run: python -u scripts/servicos_publicos.py
+      - name: Publicar
+        run: |
+          git config user.name "robo-sinesp"
+          git config user.email "robo-sinesp@users.noreply.github.com"
+          git add dados/servicos dados/saude_robos.json
+          git diff --cached --quiet || (git commit -m "Serviços públicos: $(date -u +%Y-%m-%d)" && git pull --rebase && git push)
