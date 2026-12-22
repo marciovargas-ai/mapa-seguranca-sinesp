@@ -28,10 +28,10 @@
   "ultimo_sucesso": "2026-12-16T20:37:24+00:00"
  },
  "servicos_publicos": {
-  "detalhe": "PM 2974, PC 2340, GM 277, BOMBEIROS 1137, OUTRA_POLICIA 2663, HOSPITAL 5450, PRONTO 1783, UBS 51720",
+  "detalhe": "PM 3029, PC 2341, GM 282, BOMBEIROS 1136, OUTRA_POLICIA 2468, HOSPITAL 5450, PRONTO 1783, UBS 51720",
   "limite_dias": 45,
   "situacao": "ok",
-  "ultima_tentativa": "2026-12-22T12:40:59+00:00",
-  "ultimo_sucesso": "2026-12-22T12:40:59+00:00"
+  "ultima_tentativa": "2026-12-22T12:53:30+00:00",
+  "ultimo_sucesso": "2026-12-22T12:53:30+00:00"
  }
 }
