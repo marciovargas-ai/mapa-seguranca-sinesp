@@ -6,6 +6,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { PinoDialogoComponent } from '../pino-dialogo';
+import { PontoServicos, ServicosDialogoComponent } from '../servicos-dialogo';
+import { BaseServicos, CAT_SERVICO, CATS_PRINCIPAIS, carregarServicos, CatServico, kmTexto, linkComoChegar, maisProximos, RAIO_MAX_SERVICO_KM, ServicoPerto } from '../core/servicos';
 import { dataCurta } from '../core/favoritos';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -55,6 +57,7 @@ const ESCALA_BAIRRO = ['#fde047', '#facc15', '#fb923c', '#f97316', '#ef4444', '#
 @Component({
   selector: 'app-mapa',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.marcando]': 'modoMarcar()' },
   imports: [MatButtonModule, MatIconModule, MatMenuModule, MatCheckboxModule, MatTooltipModule],
   template: `
     <div class="mapa" #alvo role="application" aria-label="Mapa de ocorrências"></div>
@@ -73,7 +76,14 @@ const ESCALA_BAIRRO = ['#fde047', '#facc15', '#fb923c', '#f97316', '#ef4444', '#
       <button mat-mini-fab class="botao-mapa" [matMenuTriggerFor]="menuCamadas" matTooltip="Camadas do mapa" aria-label="Camadas do mapa">
         <mat-icon>layers</mat-icon>
       </button>
+      <button mat-mini-fab class="botao-mapa" [class.ativo]="modoMarcar()" (click)="alternarModoMarcar()"
+        [matTooltip]="modoMarcar() ? 'Cancelar a marcação' : 'Marcar um ponto no mapa'" [attr.aria-pressed]="modoMarcar()" aria-label="Marcar um ponto no mapa">
+        <mat-icon>{{ modoMarcar() ? 'close' : 'add_location_alt' }}</mat-icon>
+      </button>
     </div>
+    @if (modoMarcar()) {
+      <div class="dica-marcar" role="status"><mat-icon>touch_app</mat-icon> Toque ou clique no mapa para marcar o ponto</div>
+    }
     <mat-menu #menuCamadas="matMenu" class="menu-camadas">
       @for (c of listaCamadas; track c.id) {
         <div mat-menu-item (click)="$event.stopPropagation(); store.alternarCamada(c.id)" role="menuitemcheckbox" [attr.aria-checked]="camadas()[c.id]">
@@ -161,6 +171,10 @@ const ESCALA_BAIRRO = ['#fde047', '#facc15', '#fb923c', '#f97316', '#ef4444', '#
                 <i class="pino-unidade" aria-hidden="true"><span></span></i>
                 @if (vis.length) { {{ vis.length }} {{ vis.length === 1 ? 'unidade Shopee' : 'unidades Shopee' }} {{ store.escopo() === 'ESTADO' ? 'no estado' : 'em ' + store.cidade() }} }
                 @else { Nenhuma unidade Shopee {{ store.escopo() === 'ESTADO' ? 'neste estado' : 'em ' + store.cidade() }} }
+                @if (camadas().servicos && exatasVisiveis().length) {
+                  <button type="button" class="bt-servicos-todas" (click)="abrirServicosUnidades()">
+                    <mat-icon>picture_as_pdf</mat-icon> Serviços públicos perto {{ exatasVisiveis().length === 1 ? 'da unidade' : 'das ' + exatasVisiveis().length + ' unidades' }}</button>
+                }
                 @if (aprox) { <small>({{ aprox }} {{ aprox === 1 ? 'aproximada' : 'aproximadas' }}, sem coordenada na planilha)</small> }
               }
             }
@@ -184,6 +198,14 @@ const ESCALA_BAIRRO = ['#fde047', '#facc15', '#fb923c', '#f97316', '#ef4444', '#
     .chip-cep mat-icon { font-size: 20px; width: 20px; height: 20px; }
     .controles { position: absolute; top: 12px; right: 12px; z-index: 900; display: flex; flex-direction: column; gap: 8px; }
     .botao-mapa { background: var(--mat-sys-surface-container-lowest); color: var(--mat-sys-on-surface); }
+    .botao-mapa.ativo { background: #113366; color: #fff; }
+    .dica-marcar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 6px;
+      background: #113366; color: #fff; border-radius: 999px; padding: 6px 14px; font: var(--mat-sys-body-medium); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); max-width: calc(100% - 140px); }
+    .dica-marcar mat-icon { font-size: 18px; width: 18px; height: 18px; flex: none; }
+    :host(.marcando) .mapa { cursor: crosshair; }
+    .bt-servicos-todas { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #EE4D2D; color: #EE4D2D; background: none; border-radius: 999px;
+      padding: 2px 10px 2px 6px; font: inherit; font-size: 12px; cursor: pointer; }
+    .bt-servicos-todas mat-icon { font-size: 16px; width: 16px; height: 16px; }
     .legenda-brs { display: grid; gap: 4px; margin-top: 6px; font-size: 12px; }
     .legenda-brs .cores { display: flex; flex-wrap: wrap; gap: 4px 10px; }
     .legenda-brs .cores span { display: inline-flex; align-items: center; gap: 4px; }
@@ -253,6 +275,7 @@ export class MapaComponent implements OnDestroy {
     { id: 'vizinhos', nome: 'Municípios vizinhos (proporção oficial)', icone: 'grid_view' },
     { id: 'coropletico', nome: 'Proporção por município (aba Estado)', icone: 'map' },
     { id: 'unidades', nome: 'Unidades Shopee', icone: 'warehouse' },
+    { id: 'servicos', nome: 'Serviços públicos perto das unidades e do pino (PM, Polícia Civil, Guarda, Bombeiros, saúde)', icone: 'emergency' },
     { id: 'relatos', nome: 'Relatos das equipes Shopee', icone: 'campaign' },
     { id: 'brs', nome: 'Crimes nas BRs (assalto, roubo de carga, homicídio)', icone: 'remove_road' },
     { id: 'prf', nome: 'Trechos com mais acidentes nas BRs (PRF)', icone: 'add_road' },
@@ -284,6 +307,15 @@ export class MapaComponent implements OnDestroy {
     gravarLocal('legendaRecolhida', v ? '1' : '0');
   }
   private layerUnidades: any;
+  private layerServicos: any;
+  private layerLinhasServicos: any;
+  /** Base de serviços públicos por UF (undefined = ainda não pedida; null = indisponível). */
+  private readonly servicosPorUf = signal<Record<string, BaseServicos | null>>({});
+  private readonly ufsPedidas = new Set<string>();
+  /** Pontos de referência dos balões abertos (unidade ou pino), pelo id do botão. */
+  private readonly pontosServ = new Map<string, PontoServicos>();
+  /** Clique no mapa marca um ponto (botão do mapa); clique direito ou toque longo marcam sempre. */
+  protected readonly modoMarcar = signal(false);
   private layerRelatos: any;
   private layerPrf: any;
   private layerBrs: any;
@@ -309,6 +341,7 @@ export class MapaComponent implements OnDestroy {
     return doEstado.filter((u) => normalizar(u.cidade) === cidade
       || (u.origem === 'planilha' && !!geo?.features?.length && dentroDoContorno(u.lat, u.lng, geo)));
   });
+  protected readonly exatasVisiveis = computed(() => this.unidadesVisiveis().filter((u) => u.origem === 'planilha'));
   protected readonly aproximadasVisiveis = computed(() => this.unidadesVisiveis().filter((u) => u.origem !== 'planilha').length);
   private layerBairros: any;
   private layerCoropletico: any;
@@ -423,6 +456,20 @@ export class MapaComponent implements OnDestroy {
       const ver = this.camadas().unidades; const lista = this.unidadesVisiveis();
       untracked(() => this.desenharUnidades(ver ? lista : []));
     });
+    // Serviços públicos: baixa a base do estado quando há unidade ou pino no mapa; desenha os mais próximos de cada um
+    effect(() => {
+      const c = this.camadas(); const pc = this.store.pontoCepMapa(); const uf = this.store.uf();
+      untracked(() => {
+        if (!c.servicos) return;
+        if (c.unidades && uf) this.pedirServicos(uf);
+        if (pc) this.pedirServicos(pc.uf);
+      });
+    });
+    effect(() => {
+      const c = this.camadas(); const pc = this.store.pontoCepMapa(); const bases = this.servicosPorUf();
+      const unid = c.unidades ? this.exatasVisiveis() : [];
+      untracked(() => this.desenharServicos(c.servicos ? unid : [], c.servicos ? pc : null, bases));
+    });
     effect(() => {
       const ver = this.camadas().relatos; this.store.uf(); this.store.cidade(); this.store.escopo();
       untracked(() => { if (ver) this.store.carregarRelatos(); });
@@ -507,6 +554,31 @@ export class MapaComponent implements OnDestroy {
     // a tela (canvas) do círculo cobria o mapa inteiro e bloqueava o clique em tudo que estava embaixo.
     const pRU = map.createPane('paneRaioUnidades'); pRU.style.zIndex = 355; pRU.style.pointerEvents = 'none';
     this.layerUnidades = L.layerGroup().addTo(map);
+    const pS = map.createPane('paneServicos'); pS.style.zIndex = 615;
+    const pLS = map.createPane('paneLinhasServicos'); pLS.style.zIndex = 456; pLS.style.pointerEvents = 'none';
+    this.layerServicos = L.layerGroup().addTo(map);
+    this.layerLinhasServicos = L.layerGroup().addTo(map);
+    // Marcar um ponto: com o botão do mapa ligado, um clique; sempre, clique direito (computador) ou toque longo (celular)
+    // Captura antes das camadas: no modo de marcar, o clique num bairro ou zona não abre o balão dela
+    el.addEventListener('click', (ev) => {
+      if (!this.modoMarcar()) return;
+      if ((ev.target as HTMLElement)?.closest?.('.leaflet-control, .leaflet-popup')) return;
+      ev.stopPropagation(); ev.preventDefault();
+      const ll = map.mouseEventToLatLng(ev);
+      this.modoMarcar.set(false);
+      this.marcarPonto(ll.lat, ll.lng);
+    }, true);
+    map.on('contextmenu', (e: any) => { this.modoMarcar.set(false); this.marcarPonto(e.latlng.lat, e.latlng.lng); });
+    // Botões dentro dos balões: um ouvinte só no mapa (o balão é refeito quando chega a base de serviços)
+    el.addEventListener('click', (ev) => {
+      const alvo = (ev.target as HTMLElement)?.closest?.('button') as HTMLElement | null;
+      if (!alvo) return;
+      if (alvo.classList.contains('bt-servicos')) { const pt = this.pontosServ.get(alvo.getAttribute('data-serv') || ''); if (pt) this.abrirServicos([pt]); }
+      else if (alvo.classList.contains('bt-remover-cep')) this.store.removerPontoCep();
+      else if (alvo.classList.contains('bt-salvar-pino')) { const pc = this.store.pontoCep(); if (pc) this.abrirSalvarPino(pc); }
+    });
+    map.on('popupopen', (e: any) => { const id = e.popup?._source?.options?.servId; if (id) this.desenharLinhasServicos(id); });
+    map.on('popupclose', () => this.layerLinhasServicos?.clearLayers());
     this.layerDelegacias = L.layerGroup().addTo(map);
     this.layerOficial = L.layerGroup().addTo(map);
     this.layerBairros = L.layerGroup().addTo(map);
@@ -648,9 +720,11 @@ export class MapaComponent implements OnDestroy {
       const futura = g.every((u) => /not started/i.test(u.status));
       const icone = L.divIcon({ className: 'pino-unidade' + (exato ? '' : ' aproximado') + (futura ? ' futura' : ''),
         html: '<span></span>' + (g.length > 1 ? `<b>${g.length}</b>` : ''), iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14] });
+      const ex = g.find((u) => u.origem === 'planilha');
       const m = L.marker([u0.lat, u0.lng], { icon: icone, pane: 'paneUnidades', keyboard: false,
-        title: g.map((u) => u.codigo + ' · ' + u.nome).join('\n') });
-      m.bindPopup(() => `<div class="popup popup-unidades">` + g.map((u) => this.popupUnidade(u)).join('<hr>') + `</div>`, { maxHeight: 380, maxWidth: 340 });
+        title: g.map((u) => u.codigo + ' · ' + u.nome).join('\n'), servId: ex ? 'u:' + ex.codigo : '' });
+      m.bindPopup(() => `<div class="popup popup-unidades">` + g.map((u) => this.popupUnidade(u)).join('<hr>') +
+        (ex ? this.secaoServicos('u:' + ex.codigo, this.pontoDaUnidade(ex)) : '') + `</div>`, { maxHeight: 380, maxWidth: 340 });
       // Raio de 3 km em volta das unidades com endereço exato
       if (exato) this.layerUnidades.addLayer(L.circle([u0.lat, u0.lng], { radius: RAIO_UNIDADE_KM * 1000, pane: 'paneRaioUnidades', interactive: false,
         color: '#EE4D2D', weight: 1.2, dashArray: '4 6', fillColor: '#EE4D2D', fillOpacity: 0.04 }));
@@ -752,13 +826,8 @@ export class MapaComponent implements OnDestroy {
     L.circle([p.lat, p.lng], { radius: RAIO_CEP_KM * 1000, pane: 'paneCepRaio', interactive: false,
       color: '#113366', weight: 1.5, dashArray: '5 6', fillColor: '#113366', fillOpacity: 0.06 }).addTo(this.layerCep);
     const icone = L.divIcon({ className: 'pino-cep', html: '<span></span>', iconSize: [30, 40], iconAnchor: [15, 39], popupAnchor: [0, -36] });
-    const m = L.marker([p.lat, p.lng], { icon: icone, pane: 'paneCep', keyboard: true, title: this.rotuloPonto(p), zIndexOffset: 1000 });
+    const m = L.marker([p.lat, p.lng], { icon: icone, pane: 'paneCep', keyboard: true, title: this.rotuloPonto(p), zIndexOffset: 1000, servId: 'cep' });
     m.bindPopup(() => this.popupCep(p), { maxWidth: 360, maxHeight: Math.min(440, Math.max(220, this.alvo().nativeElement.clientHeight - 90)), autoPanPaddingTopLeft: [12, 60] });
-    m.on('popupopen', (e: any) => {
-      const el = e.popup.getElement() as HTMLElement | null;
-      el?.querySelector('.bt-remover-cep')?.addEventListener('click', () => this.store.removerPontoCep());
-      el?.querySelector('.bt-salvar-pino')?.addEventListener('click', () => this.abrirSalvarPino(this.store.pontoCep() || p));
-    });
     m.addTo(this.layerCep);
     this.markerCep = m;
     const chave = p.tipo + p.cep + '|' + p.em + '|' + p.precisao + '|' + p.lat + ',' + p.lng;
@@ -781,7 +850,7 @@ export class MapaComponent implements OnDestroy {
   private popupCep(p: PontoCep): string {
     const a = analisarLocal(p.lat, p.lng, this.store.recentes30());
     const PREC: Record<string, string> = {
-      endereco: p.nomePino ? 'Pino salvo nos favoritos' : p.tipo === 'coord' ? 'Pino na coordenada informada' : p.tipo === 'end' ? 'Pino no endereço (OpenStreetMap)' : 'Pino no ponto do CEP',
+      endereco: p.nomePino ? 'Pino salvo nos favoritos' : p.fonte === 'Marcado no mapa' ? 'Pino marcado no mapa' : p.tipo === 'coord' ? 'Pino na coordenada informada' : p.tipo === 'end' ? 'Pino no endereço (OpenStreetMap)' : 'Pino no ponto do CEP',
       rua: 'Pino na rua do CEP (aproximado)',
       bairro: p.tipo === 'end' ? 'Pino aproximado (endereço sem número exato no OpenStreetMap)' : 'Pino no centro do bairro (rua não localizada)', cidade: 'Pino no centro da cidade (endereço não localizado)',
     };
@@ -825,10 +894,123 @@ export class MapaComponent implements OnDestroy {
       (tipos ? `<div class="popup-tags">${tipos}</div>` : '') +
       (ult ? `<ul class="lista-sem-local">${ult}</ul>` : '<small>Nenhuma ocorrência com local preciso no raio em 12 meses.</small>') + `</div>` +
       `<ul class="cep-contexto">${linhas.join('')}</ul>` +
+      this.secaoServicos('cep', { titulo: (p.nomePino || [p.logradouro, p.bairro].filter(Boolean).join(', ') || (p.tipo === 'cep' ? 'CEP ' + this.valorPonto(p) : 'Ponto marcado')),
+        sub: `${p.cidade}/${p.uf} · ${this.valorPonto(p) || (p.lat.toFixed(5) + ', ' + p.lng.toFixed(5))}`, lat: p.lat, lng: p.lng, uf: p.uf }) +
       `<small class="popup-meta">Graves = homicídio, tiroteio e roubo de carga. A estatística oficial (Sinesp) é por município; no entorno valem as notícias com rua ou bairro identificados.</small>` +
       `<div class="cep-acoes"><button type="button" class="bt-remover-cep">Remover marcação</button>` +
       `<button type="button" class="bt-salvar-pino">${p.nomePino ? 'Editar alerta do pino' : 'Salvar e monitorar'}</button></div>` +
       `</div>`;
+  }
+
+  // ---------- Serviços públicos (PM, Polícia Civil, Guarda Municipal, Bombeiros, saúde) ----------
+
+  private pedirServicos(uf: string): void {
+    if (!uf || this.ufsPedidas.has(uf)) return;
+    this.ufsPedidas.add(uf);
+    carregarServicos(uf).then((b) => {
+      if (!b) this.ufsPedidas.delete(uf);  // tenta de novo no próximo pedido
+      this.servicosPorUf.update((m) => ({ ...m, [uf]: b }));
+      // Balão aberto de unidade ou pino: refaz com a lista que acabou de chegar
+      const pop = this.map?._popup;
+      if (pop?.isOpen?.() && pop._source?.options?.servId) { pop.update(); this.desenharLinhasServicos(pop._source.options.servId); }
+    });
+  }
+
+  private pontoDaUnidade(u: UnidadeShopee): PontoServicos {
+    return { titulo: `${u.codigo} · ${u.nome}`, sub: [u.endereco, [u.cidade, u.uf].filter(Boolean).join('/')].filter(Boolean).join(' · '), lat: u.lat, lng: u.lng, uf: u.uf };
+  }
+
+  private pontoPorId(id: string): PontoServicos | null {
+    if (id === 'cep') {
+      const p = this.store.pontoCepMapa();
+      return p ? this.pontosServ.get('cep') || { titulo: 'Ponto marcado', sub: '', lat: p.lat, lng: p.lng, uf: p.uf } : null;
+    }
+    return this.pontosServ.get(id) || null;
+  }
+
+  /** Bloco "Serviços públicos mais próximos" dentro do balão da unidade ou do pino: o mais próximo de cada tipo. */
+  private secaoServicos(id: string, ponto: PontoServicos): string {
+    this.pontosServ.set(id, ponto);
+    if (!this.camadas().servicos) return '';
+    const cab = `<div class="perto-unidade perto-servicos"><b>Serviços públicos mais próximos</b>`;
+    const bases = this.servicosPorUf();
+    if (!(ponto.uf in bases)) { this.pedirServicos(ponto.uf); return cab + `<small>Carregando PM, Polícia Civil, Guarda, Bombeiros e saúde…</small></div>`; }
+    const b = bases[ponto.uf];
+    if (!b) return cab + `<small>A base de serviços públicos não respondeu agora. Tente abrir o balão de novo.</small></div>`;
+    const perto = maisProximos(ponto.lat, ponto.lng, b.itens, 1);
+    const cats: CatServico[] = [...CATS_PRINCIPAIS, ...(perto.has('OUTRA_POLICIA') ? ['OUTRA_POLICIA' as CatServico] : [])];
+    const linhas = cats.map((c) => {
+      const info = CAT_SERVICO[c]; const s = perto.get(c)?.[0];
+      return `<li><i style="background:${info.cor}"><span class="mso">${info.icone}</span></i><span class="serv-tipo">${esc(info.curto)}</span>` +
+        (s ? `<span class="serv-nome" translate="no">${esc(s.nome)}</span><b class="serv-km">${kmTexto(s.km)}</b>`
+          : `<span class="serv-nome serv-sem">nenhum a menos de ${RAIO_MAX_SERVICO_KM} km</span><b></b>`) + `</li>`;
+    }).join('');
+    return cab + `<ul class="lista-servicos">${linhas}</ul><small>Em linha reta. Pelo caminho, tempo de carro e relatório na janela de detalhes.</small>` +
+      `<button type="button" class="bt-servicos" data-serv="${esc(id)}">Distâncias pelo caminho e PDF</button></div>`;
+  }
+
+  /** Ícones dos serviços mais próximos de cada unidade visível (um por tipo) e do pino (até três por tipo). */
+  private desenharServicos(unidades: UnidadeShopee[], pc: PontoCep | null, bases: Record<string, BaseServicos | null>): void {
+    if (!this.map || !this.layerServicos) return;
+    this.layerServicos.clearLayers();
+    const refs: { ponto: PontoServicos; porCat: number }[] = unidades.slice(0, 80).map((u) => ({ ponto: this.pontoDaUnidade(u), porCat: 1 }));
+    if (pc) refs.push({ ponto: { titulo: pc.nomePino || 'ponto marcado', sub: '', lat: pc.lat, lng: pc.lng, uf: pc.uf }, porCat: 3 });
+    const vistos = new Map<string, { s: ServicoPerto; ref: PontoServicos }>();
+    for (const r of refs) {
+      const b = bases[r.ponto.uf]; if (!b) continue;
+      for (const lista of maisProximos(r.ponto.lat, r.ponto.lng, b.itens, r.porCat).values()) {
+        for (const s of lista) {
+          const k = s.cat + s.lat + ',' + s.lng;
+          const atual = vistos.get(k);
+          if (!atual || atual.s.km > s.km) vistos.set(k, { s, ref: r.ponto });
+        }
+      }
+    }
+    for (const { s, ref } of vistos.values()) {
+      const info = CAT_SERVICO[s.cat];
+      const icone = L.divIcon({ className: 'pino-servico', html: `<span style="background:${info.cor}"><i class="mso">${info.icone}</i></span>`,
+        iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12] });
+      const m = L.marker([s.lat, s.lng], { icon: icone, pane: 'paneServicos', keyboard: false, title: info.curto + ' · ' + s.nome });
+      m.bindPopup(`<div class="popup"><span class="popup-cat" style="color:${info.cor}">${esc(info.nome)}</span>${s.h24 ? ' · 24 horas' : ''}` +
+        `<div class="popup-titulo" translate="no">${esc(s.nome)}</div>` +
+        `<div class="popup-meta">${esc(s.sub)}${s.end ? ' · <span translate="no">' + esc(s.end) + '</span>' : ''}</div>` +
+        (s.tel ? `<div>Telefone: <span translate="no">${esc(s.tel)}</span></div>` : '') +
+        `<div>A <b>${kmTexto(s.km)}</b> em linha reta de <span translate="no">${esc(ref.titulo)}</span></div>` +
+        `<a href="${esc(linkComoChegar(ref.lat, ref.lng, s))}" target="_blank" rel="noopener">Como chegar</a>` +
+        (info.tel ? ` · emergência ${info.tel}` : '') +
+        `<div class="popup-meta">${s.cat === 'HOSPITAL' || s.cat === 'PRONTO' || s.cat === 'UBS' ? 'Fonte: CNES (Ministério da Saúde)' : 'Fonte: OpenStreetMap'}</div></div>`, { maxWidth: 300 });
+      this.layerServicos.addLayer(m);
+    }
+  }
+
+  /** Linhas tracejadas da unidade (ou do pino) até o mais próximo de cada tipo, enquanto o balão está aberto. */
+  private desenharLinhasServicos(id: string): void {
+    this.layerLinhasServicos?.clearLayers();
+    if (!this.camadas().servicos) return;
+    const pt = this.pontoPorId(id); if (!pt) return;
+    const b = this.servicosPorUf()[pt.uf]; if (!b) return;
+    for (const lista of maisProximos(pt.lat, pt.lng, b.itens, 1).values()) {
+      const s = lista[0];
+      L.polyline([[pt.lat, pt.lng], [s.lat, s.lng]], { pane: 'paneLinhasServicos', interactive: false, color: CAT_SERVICO[s.cat].cor, weight: 2, opacity: 0.8, dashArray: '4 6' })
+        .addTo(this.layerLinhasServicos);
+    }
+  }
+
+  private abrirServicos(pontos: PontoServicos[]): void {
+    const escopo = this.store.escopo() === 'ESTADO' ? (ESTADOS[this.store.uf()]?.nome || this.store.uf()) : `${this.store.cidade()}/${this.store.uf()}`;
+    this.map?.closePopup();
+    this.dialog.open(ServicosDialogoComponent, { data: { pontos, escopo }, width: '820px', maxWidth: '96vw', autoFocus: false });
+  }
+
+  protected abrirServicosUnidades(): void {
+    this.abrirServicos(this.exatasVisiveis().map((u) => this.pontoDaUnidade(u)));
+  }
+
+  protected alternarModoMarcar(): void { this.modoMarcar.update((v) => !v); }
+
+  /** Pino escolhido no mapa: mesma análise do CEP/coordenada (raio de 1 km, serviços públicos, salvar e monitorar). */
+  private marcarPonto(lat: number, lng: number): void {
+    this.store.buscarCoordenada(Math.round(lat * 1e6) / 1e6, Math.round(lng * 1e6) / 1e6, 'Marcado no mapa');
   }
 
   private popupUnidade(u: UnidadeShopee): string {

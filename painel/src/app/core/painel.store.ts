@@ -20,7 +20,7 @@ import { distanciaKm, fetchComTimeout, gravarLocal, lerLocal, normalizar, tsPara
 
 export type Aba = 'PANORAMA' | 'OFICIAL' | 'ESTADO' | 'ZONAS' | 'FACCOES' | 'NOTICIAS';
 export type Escopo = 'CIDADE' | 'ESTADO';
-export interface Camadas { zonas: boolean; calor: boolean; pinos: boolean; bairros: boolean; fronteira: boolean; vizinhos: boolean; satelite: boolean; mapaEscuro: boolean; coropletico: boolean; delegacias: boolean; oficial: boolean; unidades: boolean; relatos: boolean; prf: boolean; brs: boolean }
+export interface Camadas { zonas: boolean; calor: boolean; pinos: boolean; bairros: boolean; fronteira: boolean; vizinhos: boolean; satelite: boolean; mapaEscuro: boolean; coropletico: boolean; delegacias: boolean; oficial: boolean; unidades: boolean; relatos: boolean; prf: boolean; brs: boolean; servicos: boolean }
 export interface UnidadeShopee {
   codigo: string; nome: string; status: string; uf: string; cidade: string; endereco: string; tipo: string; operacao: string;
   regiao: string; gestor: string; classe: string; analistas: { nome: string; email: string; telefone: string }[];
@@ -38,7 +38,7 @@ export interface Status { icone: string; texto: string; tipo: '' | 'ok' | 'erro'
 export type Foco = { lat: number; lng: number; zoom?: number; raio?: number; n: number } | null;
 
 const CHAVE_CAMADAS = 'MAPA_SEG_CAMADAS';
-const CAMADAS_PADRAO: Camadas = { zonas: true, calor: false, pinos: true, bairros: true, fronteira: true, vizinhos: false, satelite: false, mapaEscuro: false, coropletico: true, delegacias: true, oficial: true, unidades: false, relatos: true, prf: false, brs: true };
+const CAMADAS_PADRAO: Camadas = { zonas: true, calor: false, pinos: true, bairros: true, fronteira: true, vizinhos: false, satelite: false, mapaEscuro: false, coropletico: true, delegacias: true, oficial: true, unidades: false, relatos: true, prf: false, brs: true, servicos: true };
 function lerCamadas(): Camadas {
   try {
     const g = JSON.parse(lerLocal(CHAVE_CAMADAS) || '{}');
@@ -543,16 +543,16 @@ export class PainelStore {
   removerPontoCep(): void { this.pontoCep.set(null); }
 
   /** Coordenada digitada na busca: descobre a cidade (OpenStreetMap; sem resposta, o município de sede mais próxima) e marca o ponto. */
-  buscarCoordenada(lat: number, lng: number): void {
-    this.definirStatus('search', 'Localizando a coordenada…');
+  buscarCoordenada(lat: number, lng: number, origem = 'Coordenada informada'): void {
+    this.definirStatus('search', origem === 'Marcado no mapa' ? 'Localizando o ponto marcado…' : 'Localizando a coordenada…');
     this.pontoCep.set(null);
     enderecoDaCoordenada(lat, lng).then((e) => {
       const mun = (e && ESTADOS[e.uf] && e.cidade ? buscarMunicipio(e.uf, e.cidade) : null) || municipioMaisProximo(lat, lng);
       if (!mun) { this.definirStatus('error', 'Coordenada fora do Brasil', 'erro'); return; }
       if (this.uf() !== mun.uf || normalizar(this.cidade()) !== normalizar(mun.nome) || this.escopo() !== 'CIDADE') this.abrirLocal(mun.uf, mun.nome);
-      else this.definirStatus('location_on', 'Coordenada marcada no mapa', 'ok');
+      else this.definirStatus('location_on', origem === 'Marcado no mapa' ? 'Ponto marcado no mapa' : 'Coordenada marcada no mapa', 'ok');
       this.pontoCep.set({ tipo: 'coord', cep: '', logradouro: e?.rua || '', bairro: e?.bairro || '', cidade: mun.nome, uf: mun.uf, ibge: String(mun.ibge),
-        lat, lng, precisao: 'endereco', fonte: 'Coordenada informada', em: Date.now() });
+        lat, lng, precisao: 'endereco', fonte: origem, em: Date.now() });
     });
   }
 
