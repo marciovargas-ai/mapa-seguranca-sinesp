@@ -5,8 +5,21 @@ Homicídios por município pelo SIM/DATASUS (declarações de óbito), mesma met
 Tenta o ano mais recente: CSV do OpenDataSUS, depois DBC do FTP do DATASUS (definitivo e preliminar).
 Também tenta a estimativa de população do IBGE (FTP) para gravar a taxa.
 Saída: dados/sim_homicidios.json
+
+Se o DATASUS estiver fora do ar (o FTP costuma dar timeout), o robô NÃO falha: mantém o arquivo anterior,
+anota a situação em dados/saude_robos.json (o vigia dos robôs tenta de novo e avisa) e o job só fica vermelho
+quando a base passa de LIMITE_DIAS sem atualizar (etapa "rede.py verificar sim_homicidios").
 """
-import csv, io, json, os, re, sys, urllib.request, ftplib, tempfile, datetime
+import csv, io, json, os, re, sys, time, urllib.request, ftplib, tempfile, datetime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rede import aviso, registrar_saude
+
+ROBO = 'sim_homicidios'
+LIMITE_DIAS = 75          # roda nos dias 1 e 15; só falha depois de ~5 tentativas seguidas sem a fonte
+SAIDA = 'dados/sim_homicidios.json'
+FTP_HOST = 'ftp.datasus.gov.br'
+FTP_FORA = False          # se o FTP não conecta uma vez, não insiste nos outros anos (cada tentativa custa minutos)
 
 UFS = ['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO']
 UA = {'User-Agent': 'Mozilla/5.0 (mapa-seguranca robo)'}
@@ -53,7 +66,13 @@ def via_csv(ano):
             print('CSV falhou', url, e, flush=True)
     return None
 
+def _ftp(pasta):
+    ftp = ftplib.FTP(FTP_HOST, timeout=60); ftp.login(); ftp.cwd(pasta)
+    return ftp
+
 def via_dbc(ano, prelim):
+    global FTP_FORA
+    if FTP_FORA: return None
     try:
         from pyreaddbc import dbc2dbf
         from dbfread import DBF
@@ -62,23 +81,39 @@ def via_dbc(ano, prelim):
     pasta = '/dissemin/publicos/SIM/PRELIM/DORES' if prelim else '/dissemin/publicos/SIM/CID10/DORES'
     cont, achou = {}, 0
     try:
-        ftp = ftplib.FTP('ftp.datasus.gov.br', timeout=120); ftp.login(); ftp.cwd(pasta)
+        ftp = _ftp(pasta)
         nomes = set(n.upper() for n in ftp.nlst())
     except Exception as e:
-        print('FTP falhou', pasta, e, flush=True); return None
+        print('FTP falhou', pasta, e, flush=True)
+        FTP_FORA = True
+        return None
     for uf in UFS:
         nome = f'DO{uf}{ano}.DBC'
         if nome not in nomes: continue
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, nome); q = p[:-4] + '.dbf'
-            with open(p, 'wb') as f: ftp.retrbinary('RETR ' + nome, f.write)
+            for tentativa in range(1, 4):
+                try:
+                    with open(p, 'wb') as f: ftp.retrbinary('RETR ' + nome, f.write)
+                    break
+                except Exception as e:
+                    print(f'  DBC {nome} falhou (tentativa {tentativa}/3):', e, flush=True)
+                    try: ftp.close()
+                    except Exception: pass
+                    if tentativa == 3:
+                        FTP_FORA = True
+                        return None   # um estado faltando invalida o ano inteiro
+                    time.sleep(20 * tentativa)
+                    try: ftp = _ftp(pasta)
+                    except Exception as e2: print('  reconexão falhou:', e2, flush=True)
             dbc2dbf(p, q)
             for r in DBF(q, encoding='latin-1', char_decode_errors='ignore'):
                 somar(cont, r.get('CODMUNOCOR'), r.get('CAUSABAS'))
         achou += 1
         print('  DBC', pasta, nome, flush=True)
-    ftp.quit()
-    return (cont, f'ftp://ftp.datasus.gov.br{pasta}') if achou >= 27 else None
+    try: ftp.quit()
+    except Exception: pass
+    return (cont, f'ftp://{FTP_HOST}{pasta}') if achou >= 27 else None
 
 def populacao():
     for ano in (2025, 2024):
@@ -116,15 +151,30 @@ def main():
         if res: break
         r = via_csv(ano)
         if r: res = (ano, False, *r); break
+    try:
+        ant = json.load(open(SAIDA, encoding='utf-8'))
+        rot_ant = f"{ant['ano']} {'preliminar' if ant.get('preliminar') else 'definitivo'}"
+    except Exception:
+        ant, rot_ant = None, None
     if not res:
-        print('nenhuma fonte do SIM disponível'); sys.exit(1)
+        motivo = 'DATASUS fora do ar (FTP e CSV do OpenDataSUS)'
+        aviso(f'SIM/DATASUS: {motivo}; mantidos os dados anteriores ({rot_ant or "nenhum"}).')
+        registrar_saude(ROBO, False, motivo, limite_dias=LIMITE_DIAS)
+        return
     ano, prelim, cont, fonte = res
+    # Nunca troca um ano mais novo (ou definitivo) por um mais velho só porque a fonte caiu no meio.
+    if ant and (ano, not prelim) < (ant['ano'], not ant.get('preliminar')):
+        motivo = f'fonte parcial: só veio {ano}, mantido {rot_ant}'
+        aviso(f'SIM/DATASUS: {motivo}.')
+        registrar_saude(ROBO, False, motivo, limite_dias=LIMITE_DIAS)
+        return
     pop, anoPop = populacao()
     saida = {'ano': ano, 'preliminar': prelim, 'fonte': 'SIM/DATASUS (Ministério da Saúde), município de ocorrência; ' + fonte,
              'campos': ['agressao X85-Y09', 'intervencao legal Y35-Y36', 'intencao indeterminada Y10-Y34'],
              'municipios': cont}
     if pop: saida['populacao'] = {'ano': anoPop, 'municipios': pop}
-    json.dump(saida, open('dados/sim_homicidios.json', 'w'), separators=(',', ':'))
+    json.dump(saida, open(SAIDA, 'w'), separators=(',', ':'))
+    registrar_saude(ROBO, True, f"{ano} {'preliminar' if prelim else 'definitivo'}, {len(cont)} municípios", limite_dias=LIMITE_DIAS)
     tot = [sum(v[i] for v in cont.values()) for i in range(3)]
     print('SIM', ano, 'prelim' if prelim else 'definitivo', 'agressão', tot[0], 'intervenção', tot[1], 'indeterminada', tot[2])
     for cod, nome in [('355030','São Paulo'),('330455','Rio'),('292740','Salvador'),('230440','Fortaleza'),('431490','Porto Alegre'),('430060','Alvorada'),('261160','Recife'),('150140','Belém')]:

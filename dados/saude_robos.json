@@ -26,5 +26,12 @@
   "situacao": "ok",
   "ultima_tentativa": "2026-12-30T20:11:41+00:00",
   "ultimo_sucesso": "2026-12-30T20:11:41+00:00"
+ },
+ "sim_homicidios": {
+  "detalhe": "2026 preliminar, 3213 municípios",
+  "limite_dias": 75,
+  "situacao": "ok",
+  "ultima_tentativa": "2027-01-01T20:04:13+00:00",
+  "ultimo_sucesso": "2027-01-01T20:04:13+00:00"
  }
 }
